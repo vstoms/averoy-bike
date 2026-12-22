@@ -1,6 +1,6 @@
 # Running the ride, with Averøya, on your own server
 
-The site is plain static files. `kit-host.js` runs the Averøya world inside the ride. The plain address opens it (as `?theme=averoya`), and it is first in the course menu. The Alps, the original default, are at `?theme=alps`.
+The site is plain static files. `kit-host.js` runs the Averøya world inside the ride. It is the only course: the original ride's other courses have been removed, and `?theme=`, `?course=` and `?season=` in the address do nothing.
 
 `worlds/averoya` is a copy. The world is edited in `../aaveroya-ride/Averoya`; `node tools/build-site.mjs` copies it here again if that folder exists, so do not edit the copy.
 

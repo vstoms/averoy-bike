@@ -19,12 +19,9 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'assets/sound'), { recursive: true });
 mkdirSync(join(out, 'worlds'), { recursive: true });
 
-for (const f of ['index.html', 'kit-host.js', 'together.js', 'workouts.js', 'lakeside-world.js', 'alpine-world.js', 'alpine-village.js', 'LICENSE']) {
+for (const f of ['index.html', 'kit-host.js', 'together.js', 'workouts.js', 'LICENSE']) {
   cpSync(join(root, f), join(out, f));
 }
-cpSync(join(root, 'assets/leckhampton.js'), join(out, 'assets/leckhampton.js'));
-cpSync(join(root, 'assets/leckhampton_osm.js'), join(out, 'assets/leckhampton_osm.js'));
-cpSync(join(root, 'assets/alp.bin'), join(out, 'assets/alp.bin'));
 for (const f of ['share.jpg', 'asphalt_02_diff_2k.jpg', 'asphalt_02_nor_gl_2k.jpg', 'bark_brown_02_diff_1k.jpg', 'bark_brown_02_nor_gl_1k.jpg', 'gravel_ground_01_diff_1k.jpg', 'leafy_grass_diff_2k.jpg', 'leafy_grass_nor_gl_1k.jpg', 'rock_face_03_diff_1k.jpg', 'rough_wood_diff_1k.jpg', 'rough_wood_nor_gl_1k.jpg']) {
   cpSync(join(root, 'assets', f), join(out, 'assets', f));
 }

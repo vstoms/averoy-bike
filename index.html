@@ -255,6 +255,7 @@
   @media (max-width: 620px) { #workouts .head { gap: 8px; padding: 14px 14px 10px; } #workouts .head h3 { font-size: 17px; } #workouts .ftp span:last-child { display: none; } #workouts .ftp input { width: 46px; } #workouts .list { padding: 2px 14px 12px; } #work .keys { flex-wrap: wrap; justify-content: center; } #devlabel { display: none; } }
   #done { max-height: calc(100vh - 40px); overflow: auto; }
   #done #d-work { margin: -6px 0 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.18); font-size: 13px; font-variant-numeric: tabular-nums; } #done #d-work b { font-weight: 600; } #done #d-work table { width: 100%; border-collapse: collapse; margin-top: 8px; } #done #d-work td, #done #d-work th { padding: 4px 0; text-align: right; border-top: 1px solid rgba(255,255,255,.12); font-weight: 400; } #done #d-work th { border: 0; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; opacity: .65; } #done #d-work :is(td, th):first-child { text-align: left; } #done #d-work button { margin-top: 10px; }
+  #course:disabled { color: inherit; cursor: default; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -282,10 +283,9 @@
   <div id="h-pacer" hidden><b id="h-gap">0 s</b><span id="h-pw2">pacer</span></div>
   <div id="h-ghost" hidden><b id="h-ggap">0 s</b><span>ghost</span></div>
 </div>
-<div id="place"><button id="course" title="Choose where to ride. Changing place reloads the ride." aria-expanded="false">Course</button>
-  <div id="places" hidden><button data-p="averoya">Averøya rundt</button><button data-p="alps">Alps</button><button data-p="xmas">Alps at Christmas</button><button data-p="presents">Present Run 🎁</button><button data-p="coast">Atlantic Coast</button><button data-p="alpine-pass">Alpine Pass</button><button data-p="alpine-winter">Alpine Pass, winter evening</button><button data-p="lakeside">Lakeside Pass</button><button data-p="leckhampton">Leckhampton Hill</button><button data-p="seasons">The Four Seasons</button><button data-p="port">Night Shift</button></div>
+<div id="place"><button id="course" disabled>Averøya rundt</button>
+  <div id="places" hidden></div>
 </div>
-<div id="newcourse" hidden role="status"><small>New course</small><b id="nc-name"></b><span id="nc-text"></span><div><button id="nc-go">Ride it</button><button id="nc-later">Later</button></div></div>
 <div id="ctl">
   <button id="devbtn" aria-expanded="false" title="Connect your bike, and turn on voice control"><span class="dd" id="dd-trainer"></span><span class="dd" id="dd-hr"></span><span class="dd" id="dd-voice"></span><span id="devlabel">Connect bike</span></button>
   <button id="workbtn" title="Structured workouts: your trainer holds the power for each interval">Workouts</button>
@@ -423,10 +423,7 @@
 <div id="credit"></div>
 <div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><small id="loadmsg">Building the ride…</small><i id="loadbar"><b></b></i></div></div>
 <script>
-// The plain address opens Averøya. Any other course is named in the address; the Alps are ?theme=alps.
-(function () { var q = new URLSearchParams(location.search); if (q.has('theme') || q.has('course') || q.has('season')) return; q.set('theme', 'averoya'); history.replaceState(null, '', '?' + q + location.hash); })();
-// Say what is being built from the first moment, before the ride's own code has loaded: each course has its own line.
-(function () { var q = new URLSearchParams(location.search), t = q.get('theme'), m = q.get('course') === 'leckhampton' ? 'Building Leckhampton Hill…' : t === 'coast' ? 'Building the headland…' : t === 'port' ? 'Opening the gate…' : t === 'christmas' ? 'Building the valley under snow…' : t === 'alpine-pass' ? 'Carving the mountain…' : t === 'alpine-winter' ? 'Lighting the lanterns…' : t === 'lakeside' ? 'Finding the pass…' : t === 'averoya' ? 'Building Averøya…' : t === 'alpine' ? 'Building the pass…' : t === 'cotswolds' ? 'Building the lane…' : q.get('season') !== null ? 'Building the lane…' : 'Building the valley…'; document.getElementById('loadmsg').textContent = m; })();
+document.getElementById('loadmsg').textContent = 'Building Averøya…';
 </script>
 <script>
 // Something to read while the valley is built: one of ten lines about riding, a different one each visit. ?quote=3 shows a chosen one.
@@ -512,7 +509,7 @@ const imgTex = (img, srgb) => {
 };
 
 /* ---------- renderer ---------- */
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance', alpha: new URLSearchParams(location.search).get('theme') === 'averoya' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance', alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -534,17 +531,17 @@ scene.add(camera);
 
 /* ---------- sky, sun, haze ---------- */
 // ?theme=christmas: the same valley under snow at dusk, with lights in the trees and a few chalets
-const XMAS = new URLSearchParams(location.search).get('theme') === 'christmas' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
+const XMAS = false;      // This copy has one course, Averøya: the switches for the original ride's other courses are all off, whatever the address says.
 // ?theme=christmas&game=presents: Present Run, a game on the Christmas ride. Pedal hard to fly, and throw presents down the chimneys.
-const GAME = XMAS && new URLSearchParams(location.search).get('game') === 'presents';
+const GAME = false;
 // ?theme=alpine: a high pass above the treeline: bare rock, snowfields, a glacier lake and crisp clear light
-const ALPINE = new URLSearchParams(location.search).get('theme') === 'alpine' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
+const ALPINE = false;
 // ?season=spring|summer|autumn|winter (or a number, 0 to 4): a country lane through the year. Each lap is one season: the trees come into
 // blossom and leaf, turn, drop their leaves and stand bare under snow. SEASON is the point in the year the ride starts at.
 // ?theme=cotswolds: a summer lane between dry-stone walls, a honey-stone village and sheep on the wolds, ridden from first light to dusk
-const COTS = new URLSearchParams(location.search).get('theme') === 'cotswolds' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
+const COTS = false;
 // ?theme=port: Night Shift, a container port at night in a storm. Flat, lamp-lit and wet.
-const PORT = new URLSearchParams(location.search).get('theme') === 'port' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
+const PORT = false;
 const PORT_A = 210, PORT_B = 80, PORT_R = 14;
 function portAt(s, o = {}) {              // the port's road: a rounded rectangle through the stacks and along the quay
   const A = PORT_A, B = PORT_B, R = PORT_R, SX = 2 * (A - R), SZ = 2 * (B - R), ARC = Math.PI * R / 2, LAP = 2 * SX + 2 * SZ + 4 * ARC;
@@ -561,21 +558,20 @@ function portAt(s, o = {}) {              // the port's road: a rounded rectangl
 }
 portAt.LAP = 4 * (PORT_A - PORT_R) + 4 * (PORT_B - PORT_R) + 2 * Math.PI * PORT_R;
 // ?theme=coast: a clifftop road round a headland in the far south-west: the Atlantic a long way down on your left, coves, stacks and surf
-const COAST = new URLSearchParams(location.search).get('theme') === 'coast' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
+const COAST = false;
 // ?theme=lakeside: Lakeside Pass, a loop round a mountain lake in autumn: the shore, a switchback climb to a viewpoint, a tunnel on the way
 // down. Each lap the evening goes on: sunset, the last of the sun, blue hour, night. Its world is built in lakeside-world.js.
 // ?theme=alpine-pass: the Alpine Pass, a gravel loop over a mountain at first light in October: eight hairpins, a summit with the first snow,
 // and down through golden larches. Its world is built in alpine-world.js. PASS is either of the two: a world with its own ground, sky and light.
 // ?theme=alpine-winter: the same loop on a winter evening, under snow: a lamplit village by the start (alpine-village.js), lanterns up the bends, a fire at the hut.
-const GRAVEL = ['alpine-pass', 'alpine-winter'].includes(new URLSearchParams(location.search).get('theme')) && new URLSearchParams(location.search).get('course') !== 'leckhampton';
-const EVENING = GRAVEL && new URLSearchParams(location.search).get('theme') === 'alpine-winter';
+const GRAVEL = false;
+const EVENING = false;
 // ?theme=averoya: Averøya rundt, a world made with the world kit (worlds/averoya/), run by kit-host.js on a canvas of its own under this one.
-const AVEROYA = new URLSearchParams(location.search).get('theme') === 'averoya' && new URLSearchParams(location.search).get('course') !== 'leckhampton';
-const PASS = GRAVEL || AVEROYA || (new URLSearchParams(location.search).get('theme') === 'lakeside' && new URLSearchParams(location.search).get('course') !== 'leckhampton');
+const AVEROYA = true;
+const PASS = true;
 const coastR = a => 640 + 95 * Math.sin(3 * a + 0.6) + 70 * Math.sin(5 * a + 2.1) + 34 * Math.sin(9 * a + 1), coastY = a => 76 + 24 * Math.sin(2 * a + 1) + 5 * Math.sin(4 * a + 0.5) + 3 * Math.sin(7 * a);
 const LIGHTS = [0.55, 3.6].map(a => ({ x: Math.cos(a) * (coastR(a) + 300), z: Math.sin(a) * (coastR(a) + 300) }));      // two lighthouses, each on its own rock off the headlands
-const SEASON = COTS ? 1.5001 : (v => v !== null && !XMAS && !ALPINE && !PORT && !COAST && !PASS && new URLSearchParams(location.search).get('course') !== 'leckhampton'
-  ? ({ spring: 0.5, summer: 1.5, autumn: 2.55, winter: 3.6 }[v] ?? (parseFloat(v) || 0)) + 0.0001 : null)(new URLSearchParams(location.search).get('season'));
+const SEASON = null;
 const uYear = { value: SEASON || 0 }, uSeasTint = { value: new V3(1, 1, 1) }, uSeasDry = { value: 0 }, uFlowers = { value: 0 }, uLitter = { value: 0 }, uLeafFall = { value: 0 }, uGround = { value: 0 }, uPetal = { value: 0 }, uDapple = { value: 0 };
 const SUN_ELEV = XMAS ? 4.5 : ALPINE ? 17 : SEASON ? 14 : 11, SUN_AZ = -24;
 const sunDir = new V3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_ELEV), THREE.MathUtils.degToRad(SUN_AZ));
@@ -625,7 +621,7 @@ const hemi = new THREE.HemisphereLight(XMAS ? 0xa6b4ea : ALPINE ? 0xa9b8ee : 0xa
 scene.add(hemi);
 
 /* ---------- course: the invented valley, or a real road built from survey data ---------- */
-const COURSE = new URLSearchParams(location.search).get('course') === 'leckhampton' ? 'leckhampton' : 'valley';
+const COURSE = 'valley';
 const YEARLANE = !!SEASON && !COTS, RIDE_ID = YEARLANE ? 'seasons' : PORT ? 'port' : COAST ? 'coast' : EVENING ? 'alpine-winter' : GRAVEL ? 'alpine-pass' : AVEROYA ? 'averoya' : PASS ? 'lakeside' : COURSE;
 if (COAST) $('loadmsg').textContent = 'Building the headland…';
 if (PORT) $('loadmsg').textContent = 'Opening the gate…';
@@ -634,45 +630,7 @@ if (YEARLANE) $('loadmsg').textContent = 'Building the lane…';      // The Fou
 // Scenery mode (?scenery): the ride drifts along on its own at a gentle pace with nothing on screen and the weather
 // slowly changing, for leaving on in the background. ?scenery=nobars also hides the handlebars.
 const SCENERY = new URLSearchParams(location.search).get('scenery');
-let real = null;
-if (COURSE !== 'valley') {
-  $('loadmsg').textContent = 'Building Leckhampton Hill…';
-  const addScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('missing ' + src)); document.head.append(s); });
-  const DATA = 3;          // bump when the course files change, so browsers don't reuse an old copy
-  await addScript(`assets/${COURSE}.js?v=${DATA}`);
-  await addScript(`assets/${COURSE}_osm.js?v=${DATA}`).catch(() => {});          // buildings, woods and hedges are optional
-  real = window.RIDE_COURSES[COURSE];
-  real.osm = real.osm || { buildings: [], trees: [], lines: [], woods: '', credit: '' };
-  const wb = Uint8Array.from(atob(real.osm.woods), c => c.charCodeAt(0));
-  real.wood = (x, z) => {                 // is this spot mapped as woodland?
-    const g = real.cells, ix = Math.round((x + real.size / 2) / (real.size / g)), iz = Math.round((z + real.size / 2) / (real.size / g));
-    if (ix < 0 || iz < 0 || ix > g || iz > g) return false;
-    const i = iz * (g + 1) + ix; return ((wb[i >> 3] >> (i & 7)) & 1) === 1;
-  };
-  const raw = Uint8Array.from(atob(real.dem), c => c.charCodeAt(0)), q = new Uint16Array(raw.buffer);
-  real.h = Float32Array.from(q, v => real.demMin + v / 65535 * (real.demMax - real.demMin));     // surveyed ground heights, metres
-  $('credit').textContent = real.credit + ' ' + real.osm.credit;
-}
-// Place is where you ride, season is what the land looks like, weather is the sky on top. Place and season are built
-// when the page loads, so choosing either reloads; weather changes at once. Christmas is a course of its own: the Alps at Christmas.
-{
-  const PLACE = real ? 'leckhampton' : YEARLANE ? 'seasons' : PORT ? 'port' : COAST ? 'coast' : EVENING ? 'alpine-winter' : GRAVEL ? 'alpine-pass' : AVEROYA ? 'averoya' : PASS ? 'lakeside' : GAME ? 'presents' : XMAS ? 'xmas' : 'alps', list = $('places');
-  const go = (place, look) => { location.search = place === 'averoya' ? '?theme=averoya' : place === 'port' ? '?theme=port' : place === 'coast' ? '?theme=coast' : place === 'alpine-pass' ? '?theme=alpine-pass' : place === 'alpine-winter' ? '?theme=alpine-winter' : place === 'lakeside' ? '?theme=lakeside' : place === 'leckhampton' ? '?course=leckhampton' : place === 'seasons' ? '?season=' + (look in YEAR ? look : 'autumn') : place === 'xmas' ? '?theme=christmas' : place === 'presents' ? '?theme=christmas&game=presents' : '?theme=alps'; };
-  const YEAR = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
-  if (!PORT) list.querySelector('[data-p="port"]').remove();      // Night Shift is put away for now: not offered, though ?theme=port still opens it
-  for (const b of list.children) {
-    if (b.dataset.p === PLACE) { b.classList.add('on'); $('course').textContent = b.textContent + ' ▾'; }
-    b.addEventListener('click', () => { if (b.dataset.p === PLACE) list.hidden = true; else go(b.dataset.p, 'autumn'); });   // the lane always begins in autumn, like the film
-  }
-  $('course').addEventListener('click', () => { list.hidden = !list.hidden; $('course').setAttribute('aria-expanded', !list.hidden); });
-  if (PLACE === 'port') $('wx').hidden = true;            // the port has one weather: a wet night
-  else if (PLACE === 'seasons') {                             // on the lane you choose where in the year the ride begins; each lap moves on one season
-    const began = Object.keys(YEAR)[Math.floor(SEASON) % 4];
-    $('season').hidden = false;
-    $('season').replaceChildren(...Object.entries(YEAR).map(([k, name]) => { const b = document.createElement('button'); b.dataset.s = k; b.textContent = name; b.classList.toggle('on', k === began); b.addEventListener('click', () => { if (k !== began) go('seasons', k); }); return b; }));
-    $('wx').hidden = true;                               // the weather follows the year here: a spring shower, autumn mist, the first snow
-  }
-}
+const real = null;
 function demH(x, z) {                 // the real ground under a point
   const g = real.cells, w = g + 1, f = v => Math.min(g - 1e-6, Math.max(0, (v + real.size / 2) / (real.size / g)));
   const fx = f(x), fz = f(z), ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, h = real.h;
@@ -785,8 +743,7 @@ const worldLook = l => {      // light the handlebars and other riders to match 
   hemi.color.set(l.sky || '#a9b8ee'); hemi.groundColor.set(l.ground || '#6b563a'); hemi.intensity = 2 * Math.max(0.25, l.sunStrength ?? 1);
   scene.fog = l.fog && l.fogDensity ? new THREE.FogExp2(l.fog, l.fogDensity) : null;
 };
-const passW = AVEROYA ? await (await import('./kit-host.js')).open('worlds/averoya', { scene, camera, renderer, onLook: worldLook, onError: e => { console.error('world:', e); toast('Averøya: ' + (e && e.message || e)); } })
-  : PASS ? await (await import(GRAVEL ? './alpine-world.js?v=5' : './lakeside-world.js?v=1')).build({ scene, camera, renderer, winter: EVENING }) : null;
+const passW = await (await import('./kit-host.js')).open('worlds/averoya', { scene, camera, renderer, onLook: worldLook, onError: e => { console.error('world:', e); toast('Averøya: ' + (e && e.message || e)); } });
 if (PASS) addEventListener('resize', () => passW.resize());
 
 /* ---------- the road line ---------- */
@@ -5202,44 +5159,6 @@ const SCENE_PLAN = SEASON ? [['golden', 1e9]] : ALPINE ? [['alpine', 260], ['sno
   st.stream = sv; st.setStream = (on, name) => { sv.on = !!on; if (name !== undefined) { sv.name = String(name).slice(0, 24); $('sname').value = sv.name; } apply(); };
 }
 
-/* ---------- a new course: one small card, once ----------
-   The browser remembers which courses this rider has been told about. A course they have not seen gets one quiet card
-   near the course button, a few seconds after the ride loads: Ride it, or Later. Left alone it fades after 20 seconds and
-   gets one more chance on the next visit. After that only a dot on the course button remains, until the course is opened.
-   Someone here for the first time is told nothing: every course is new to them. Christmas is announced each year from
-   1 December to 6 January. (?today=2026-12-02 pretends it is that day, for testing.) */
-{
-  const KEY = 'golden-hour-ride-courses', now = new Date(QS.get('today') || Date.now()), yr = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
-  const xmasOn = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6);
-  const NEW = [
-    { id: 'alpine-winter', p: 'alpine-winter', name: 'Alpine Pass, winter evening', text: 'The same climb under snow at dusk. A lamplit village, lanterns up every bend, and a fire burning at the top.', go: '?theme=alpine-winter', here: EVENING },
-    { id: 'alpine-pass', p: 'alpine-pass', name: 'Alpine Pass', text: 'A gravel track over a mountain at sunrise. Eight hairpins, first snow at the top, golden larches on the way down.', go: '?theme=alpine-pass', here: GRAVEL && !EVENING },
-    { id: 'lakeside', p: 'lakeside', name: 'Lakeside Pass', text: 'A lake road and a mountain pass in autumn. Each lap the evening goes on.', go: '?theme=lakeside', here: PASS && !GRAVEL && !AVEROYA },
-    { id: 'coast', p: 'coast', name: 'Atlantic Coast', text: 'A clifftop road at dusk with a storm coming in off the sea.', go: '?theme=coast', here: COAST },
-    { id: 'seasons', p: 'seasons', name: 'The Four Seasons', text: 'A country lane through the year. Each lap is one season.', go: '?season=autumn', here: YEARLANE },
-    ...(xmasOn ? [{ id: 'christmas-' + yr, p: null, name: 'Alps at Christmas', text: 'The valley under snow at dusk, with lights in the trees and a star over the mountains.', go: '?theme=christmas', here: XMAS }] : [])
-  ];
-  let seen = {}, fresh = false;
-  try { seen = JSON.parse(localStorage.getItem(KEY)) || {}; fresh = !localStorage.getItem('golden-hour-ride-welcomed'); } catch {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch {} };
-  for (const c of NEW) if (c.here || fresh) seen[c.id] = 'done';
-  save();
-  const dots = () => { const left = NEW.filter(c => c.p && seen[c.id] !== 'done'); $('course').classList.toggle('new', left.length > 0); for (const b of $('places').children) b.classList.toggle('new', left.some(c => c.p === b.dataset.p)); };
-  dots();
-  const c = NEW.find(c => !seen[c.id] || seen[c.id] === 'shown'), card = $('newcourse');
-  if (c && SCENERY === null && !AVEROYA) {
-    let fade = null;
-    const close = how => { clearTimeout(fade); seen[c.id] = how; save(); dots(); card.classList.remove('on'); setTimeout(() => { card.hidden = true; }, 900); };
-    setTimeout(() => {
-      $('nc-name').textContent = c.name; $('nc-text').textContent = c.text; card.hidden = false; void card.offsetWidth; card.classList.add('on');
-      fade = setTimeout(() => close(seen[c.id] === 'shown' ? 'later' : 'shown'), 20000);
-    }, 4000);
-    $('nc-later').addEventListener('click', () => close('later'));
-    $('course').addEventListener('click', () => { if (!card.hidden && card.classList.contains('on')) close('later'); });   // opening the course list is an answer too, and the list sits where the card is
-    $('nc-go').addEventListener('click', () => { seen[c.id] = 'done'; save(); location.search = c.go; });
-  }
-  st.newCourses = () => seen;
-}
 try { if (SCENERY === null && !new URLSearchParams(location.search).has('ride') && !localStorage.getItem('golden-hour-ride-welcomed')) { localStorage.setItem('golden-hour-ride-welcomed', '1'); setDevices(true); } } catch {}
 let scene_t = 0, scene_i = 0;
 // The alpine film: weather that follows the road, lap by lap. Sun; cloud and rain in the valley; then on the third lap it turns cold,
