@@ -1,3 +1,13 @@
+# averoy-bike
+
+Averøya rundt: an indoor ride around Averøya, Norway, in the browser. It is a copy of [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride) by Jamie Marsland (MIT) that opens the Averøya world by default. To run or host it, see [SELF-HOSTING.md](SELF-HOSTING.md).
+
+Averøya map data: terrain © Kartverket; roads, buildings and land © OpenStreetMap contributors (ODbL); horizon from Mapzen terrain tiles and OpenFreeMap. The files in `worlds/averoya/` made from this data stay under those terms.
+
+The original README follows.
+
+---
+
 # Golden Hour Ride
 
 A proof-of-concept indoor cycling ride that runs in the browser (Three.js, one `index.html`).
