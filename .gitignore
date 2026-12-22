@@ -22,3 +22,4 @@ video/short-yt/renders/
 video/short-yt/.hyperframes/
 video/short-yt/node_modules/
 site/
+.env
