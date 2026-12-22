@@ -3551,11 +3551,15 @@ const bngToLatLon = (E, N) => {
   for (let i = 0; i < 10; i++) { const w = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2); phi = Math.atan2(z2 + e2 * w * Math.sin(phi), pr); }
   return [phi * 180 / Math.PI, Math.atan2(y2, x2) * 180 / Math.PI];
 };
+// Where a spot on the course really is, for the map: null on the invented courses. Averøya is laid out in metres east and south
+// of 63°N 7.55°E, on the same scale as pipeline/game.py in the world's own project; the two must agree.
+const toLatLon = AVEROYA ? (x, z) => [63 - z / 110574, 7.55 + x / (111320 * Math.cos(63 * Math.PI / 180))]
+  : real && real.origin ? (x, z) => bngToLatLon(real.origin[0] + x, real.origin[1] - z) : null;
 const rideFile = () => {
   const iso = t => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), pts = st.track, t0 = pts[0][0];
   const body = list => list.map(([t, x, y, z, d, v, w, hr, rpm]) => {
     let pos = '';
-    if (real && real.origin) { const [la, lo] = bngToLatLon(real.origin[0] + x, real.origin[1] - z); pos = `<Position><LatitudeDegrees>${la.toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${lo.toFixed(6)}</LongitudeDegrees></Position>`; }
+    if (toLatLon) { const [la, lo] = toLatLon(x, z); pos = `<Position><LatitudeDegrees>${la.toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${lo.toFixed(6)}</LongitudeDegrees></Position>`; }
     return `<Trackpoint><Time>${iso(t)}</Time>${pos}<AltitudeMeters>${y.toFixed(1)}</AltitudeMeters><DistanceMeters>${d.toFixed(1)}</DistanceMeters>`
       + (hr ? `<HeartRateBpm><Value>${hr}</Value></HeartRateBpm>` : '') + (rpm != null ? `<Cadence>${Math.min(254, Math.round(rpm))}</Cadence>` : '')
       + `<Extensions><ns3:TPX><ns3:Speed>${v.toFixed(2)}</ns3:Speed><ns3:Watts>${Math.round(w)}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`;
