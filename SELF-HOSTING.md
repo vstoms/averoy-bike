@@ -2,7 +2,7 @@
 
 The site is plain static files. `kit-host.js` runs the Averøya world inside the ride. The plain address opens it (as `?theme=averoya`), and it is first in the course menu. The Alps, the original default, are at `?theme=alps`.
 
-`worlds/averoya` is a copy. The world is edited in `../aaveroya-ride/Averoya`; `./build-site.sh` copies it here again if that folder exists, so do not edit the copy.
+`worlds/averoya` is a copy. The world is edited in `../aaveroya-ride/Averoya`; `node tools/build-site.mjs` copies it here again if that folder exists, so do not edit the copy.
 
 ## On this computer
 
@@ -15,7 +15,7 @@ Open http://localhost:8791/
 ## On a server
 
 ```sh
-./build-site.sh                                   # makes site/, about 34 MB, with the world copied in
+node tools/build-site.mjs                          # makes site/, about 34 MB, with the world copied in
 rsync -av --delete site/ user@server:/srv/ride/    # --delete clears anything else in that folder
 ```
 
