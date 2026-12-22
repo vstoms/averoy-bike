@@ -156,6 +156,17 @@
   #menu #restart { border: 1px solid rgba(255,255,255,.3); border-radius: 999px; background: none; padding: 8px 14px; cursor: pointer; white-space: nowrap; } #menu #restart:hover, #menu #restart.sure { background: rgba(255,255,255,.14); border-color: #fff; }
   #menu #stop { border: 0; border-radius: 999px; background: #ffcf8f; color: #2a1b0a; font-weight: 600; padding: 9px 20px; cursor: pointer; } #menu #stop:hover { background: #ffdcae; }
   @media (prefers-reduced-motion: reduce) { #menu .chev, #menu .switch, #menu .switch::after { transition: none; } }
+  /* The lap at a glance: a map of the course under its name, and its heights along the top. Each has its own switch in Settings. */
+  #map, #prof { position: fixed; box-sizing: border-box; border-radius: 16px; background: rgba(20,16,12,.5); border: 1px solid rgba(255,255,255,.3); color: #fff; pointer-events: none; }
+  #map { top: 62px; left: 18px; width: 190px; padding: 10px 10px 9px; text-align: center; }
+  #map canvas { display: block; width: 100%; height: 150px; }
+  #map span { display: block; margin-top: 5px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .85; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #prof { top: 18px; left: 50%; transform: translateX(-50%); width: min(660px, calc(100vw - 830px)); padding: 8px 12px 5px; }
+  #prof canvas { display: block; width: 100%; height: 84px; }
+  #map[hidden], #prof[hidden], body:is(.clean, .game) :is(#map, #prof), body.work #prof, body:has(#loading) :is(#map, #prof), body:has(#done:not([hidden])) :is(#map, #prof) { display: none; }
+  body.stream #map { top: 136px; } body.prof:not(.work) #toast { top: 132px; }
+  @media (max-width: 1240px) { #prof { top: 62px; left: 18px; right: 18px; width: auto; transform: none; } body.map #prof { left: 220px; } body.stream #prof { top: 136px; } body.prof:not(.work) #toast { top: 178px; } }
+  @media (max-width: 620px) { #map { width: 132px; padding: 8px 6px; } #map canvas { height: 96px; } #map span { font-size: 9px; letter-spacing: .02em; } body.map #prof { left: 158px; } }
   /* Streaming view: for riders putting the ride on YouTube or Twitch with streaming software. The numbers gather into one strip,
      the bottom corners are left clear (the right one for the rider's own camera), and the buttons hide while riding. */
   #streambar { position: fixed; left: 0; top: 64px; padding: 10px 18px 11px 27px; background: rgba(20,16,12,.72); border-left: 3px solid #ffcf8f; border-radius: 0 12px 12px 0; text-shadow: 0 1px 8px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; pointer-events: none; }
@@ -279,10 +290,12 @@
   <div><b id="h-di">0.00</b><span>km</span></div>
   <div id="h-hr" hidden><b id="h-bpm">0</b><span>heart rate</span></div>
   <div id="h-cad" hidden><b id="h-rpm">0</b><span>rpm</span></div>
-  <div id="h-gear" hidden><b id="h-ge">6</b><span>gear</span></div>
+  <div id="h-gear" hidden><b id="h-ge">6</b><span id="h-gel">gear</span></div>
   <div id="h-pacer" hidden><b id="h-gap">0 s</b><span id="h-pw2">pacer</span></div>
   <div id="h-ghost" hidden><b id="h-ggap">0 s</b><span>ghost</span></div>
 </div>
+<div id="map" hidden><canvas id="map-c" role="img" aria-label="Map of the course and where you are on it"></canvas><span id="map-t"></span></div>
+<div id="prof" hidden><canvas id="prof-c" role="img" aria-label="Heights along the course and where you are on it"></canvas></div>
 <div id="place"><button id="course" disabled>Averøya rundt</button>
   <div id="places" hidden></div>
 </div>
@@ -294,6 +307,9 @@
 <div id="menu" hidden>
   <div class="scroll">
     <div class="row" id="gearrow" hidden title="Virtual gear for a smart trainer. Also the . and , keys, or say “gear up”, “gear down” or “gear four”."><span class="k">Gear</span><span class="stepper"><button id="gless" aria-label="Gear down">−</button><output id="gval">6</output><button id="gmore" aria-label="Gear up">+</button></span></div>
+    <div class="row" id="autorow" hidden title="Changes gear for you by how fast you pedal: an easier gear when your legs slow down, a harder one when they spin. Change gear yourself and it leaves your choice alone for ten seconds."><span class="k">Auto gears</span><span class="right"><span class="v" id="autov"></span><button class="switch" id="auto" role="switch" aria-checked="false" aria-label="Auto gears"></button></span></div>
+    <div class="row" id="autolo" hidden title="Pedal slower than this and it changes to an easier gear."><span class="k">Down below</span><span class="stepper"><button id="loless" aria-label="Change down at a lower cadence">−</button><output id="loval">60 rpm</output><button id="lomore" aria-label="Change down at a higher cadence">+</button></span></div>
+    <div class="row" id="autohi" hidden title="Pedal faster than this and it changes to a harder gear."><span class="k">Up above</span><span class="stepper"><button id="hiless" aria-label="Change up at a lower cadence">−</button><output id="hival">90 rpm</output><button id="himore" aria-label="Change up at a higher cadence">+</button></span></div>
     <div class="row" id="hills" hidden title="How much of each hill a smart trainer makes you feel. Turn it down if the climbs are too hard; 0 % is flat."><span class="k">Hills</span><span class="stepper"><button id="hless" aria-label="Make hills easier">−</button><output id="hval">50 %</output><button id="hmore" aria-label="Make hills harder">+</button></span></div>
     <div class="row" id="pwrkeys" hidden title="How hard you are pedalling, while no trainer is connected. Also the ↑ and ↓ keys."><span class="k">Power</span><span class="stepper"><button id="pwless" aria-label="Less power">−</button><output id="pwrval2">220 W</output><button id="pwmore" aria-label="More power">+</button></span></div>
     <div class="row" id="pwrrow" hidden title="Your power when no trainer is connected."><span class="k">Power</span><span class="slide"><input id="pwr" type="range" min="0" max="600" step="5" value="220" aria-label="Power in watts"><output id="pwrval">220 W</output></span></div>
@@ -301,6 +317,8 @@
     <div class="stack"><span class="k">Begin in</span><div class="seg" id="season" hidden title="Where in the year the ride begins. Each lap moves on one season. Changing it reloads the ride."></div></div>
     <button class="row" id="connrow" hidden><span class="k">Connect your bike</span><span class="right"><span class="v">For gears and hills</span><span class="chev"></span></span></button>
     <div class="row" id="voicerow" title="Say: rain, mist, overcast, sunny, skip, back, stop, carry on, hide or show. For a smart trainer: gear up, gear down, a gear number such as “four”, easier, harder, flat, full"><span class="k">Voice control</span><span class="right"><span class="v" id="voicev"></span><button class="switch" id="voicesw" role="switch" aria-checked="false" aria-label="Voice control"></button></span></div>
+    <div class="row" title="A small map of the course, top left: the lap so far in gold, you as the ring, the start as the dot. North is up."><span class="k">Mini-map</span><button class="switch" id="mapsw" role="switch" aria-checked="false" aria-label="Mini-map"></button></div>
+    <div class="stack" title="The heights along the top, coloured by how steep each climb is: green from 2 %, yellow from 4 %, orange from 7 %, red from 10 %."><span class="k">Height profile</span><div class="seg" id="profseg"><button data-p="off">Off</button><button data-p="lap">Whole lap</button><button data-p="near">Next 5 km</button></div></div>
     <div class="sep"></div>
     <div class="fold">
       <button class="row" aria-expanded="false"><span class="k" id="pacerk">Pacer</span><span class="right"><span class="v" id="pacerv">Off</span><span class="chev"></span></span></button>
@@ -395,6 +413,9 @@
   </dl>
   <h3>Gears and hills</h3>
   <p>Both need a smart trainer. A gear changes how hard the pedals feel. Hills sets how much of each slope you feel: 50 % makes a 10 % climb pedal like 5 %.</p>
+  <p><b>Auto gears</b> changes for you: down when you pedal slower than one number, up when you pedal faster than the other. Your trainer has to report cadence.</p>
+  <h3>Map and heights</h3>
+  <p>The map shows the lap so far in gold. The heights are coloured by steepness: green from 2 %, yellow from 4 %, orange from 7 %, red from 10 %. Turn either off in Settings.</p>
   <h3>Ghost</h3>
   <p>Ride a course for five minutes or more and stop, and your fastest ride there is kept. Turn on <b>Ghost</b> in Settings to race it: a see-through rider sets off beside you and rides it again.</p>
   <h3>Lap target</h3>
@@ -3741,10 +3762,32 @@ st.useTrainer = dev => useTrainer(dev);
 const setGear = n => {
   if (wo.on) { if (n !== GEAR) nudge(n > GEAR ? 1 : -1); return wo.w.name + ' at ' + Math.round(wo.bias * 100) + ' %'; }      // in a workout the gear buttons turn the whole session up or down
   GEAR = Math.max(1, Math.min(GEARS, Math.round(n)));
-  $('h-ge').textContent = GEAR; $('gval').textContent = GEAR;
+  $('h-ge').textContent = GEAR; $('gval').textContent = GEAR; auto.rest = performance.now() + 10000; auto.since = 0;
   bike.at = 0; if (bike.point) sendGrade();        // tell the trainer now, not on the next quarter-second tick
   return 'Gear ' + GEAR;
 };
+// Auto gears: an easier gear when the legs slow below lo, a harder one when they spin above hi. The cadence has to stay there for a second
+// and a half, then the legs get four seconds to settle into the new gear (ten after you change by hand). Below 20 rpm you are stopping, not struggling.
+const AUTO_KEY = 'golden-hour-ride-auto-gears', auto = { on: false, lo: 60, hi: 90, way: 0, since: 0, rest: 0 };      // kept in this browser
+try { const k = JSON.parse(localStorage.getItem(AUTO_KEY)); if (k && k.lo >= 40 && k.hi <= 120 && k.hi - k.lo >= 15) { auto.on = !!k.on; auto.lo = k.lo; auto.hi = k.hi; } } catch {}
+const setAuto = (on, lo = auto.lo, hi = auto.hi) => {
+  if (lo < 40 || hi > 120 || hi - lo < 15) return;          // closer together than that and it would hunt between two gears
+  Object.assign(auto, { on, lo, hi, since: 0 }); try { localStorage.setItem(AUTO_KEY, JSON.stringify({ on, lo, hi })); } catch {}
+  $('auto').setAttribute('aria-checked', on); $('loval').textContent = lo + ' rpm'; $('hival').textContent = hi + ' rpm'; $('h-gel').textContent = on ? 'auto gear' : 'gear';
+};
+setAuto(auto.on);
+$('auto').addEventListener('click', () => { auto.rest = 0; setAuto(!auto.on); });
+$('loless').addEventListener('click', () => setAuto(auto.on, auto.lo - 5)); $('lomore').addEventListener('click', () => setAuto(auto.on, auto.lo + 5));
+$('hiless').addEventListener('click', () => setAuto(auto.on, auto.lo, auto.hi - 5)); $('himore').addEventListener('click', () => setAuto(auto.on, auto.lo, auto.hi + 5));
+const stepAuto = () => {                                    // four times a second, with the numbers on screen
+  const can = !!bike.point && !wo.on, c = cadNow(), now = performance.now();
+  $('autorow').hidden = !can; $('autolo').hidden = $('autohi').hidden = !can || !auto.on; $('autov').textContent = auto.on && c === null ? 'No cadence yet' : '';
+  const way = !can || !auto.on || st.stopped || c === null || c < 20 ? 0 : c < auto.lo ? -1 : c > auto.hi ? 1 : 0;
+  if (way !== auto.way) { auto.way = way; auto.since = now; }
+  if (!way || now < auto.rest || now - auto.since < 1500 || GEAR + way < 1 || GEAR + way > GEARS) return;
+  setGear(GEAR + way); auto.rest = now + 4000; auto.since = now;
+};
+st.auto = auto; st.setAuto = setAuto; st.gear = () => GEAR;      // for testing
 const TRAINER_KEY = 'golden-hour-ride-trainer';     // the last trainer used: { id, name }, kept in this browser
 const lastTrainer = () => { try { return JSON.parse(localStorage.getItem(TRAINER_KEY)) || null; } catch { return null; } };
 const btLabel = () => {
@@ -5187,6 +5230,57 @@ const lapPost = (() => {
 
 const SCENE_PLAN = SEASON ? [['golden', 1e9]] : ALPINE ? [['alpine', 260], ['snow', 200], ['alpine', 180], ['mist', 70], ['golden', 110]] : XMAS ? [['snow', 280], ['mist', 100], ['snow', 180], ['golden', 95]] : [['golden', 200], ['mist', 110], ['rain', 130], ['overcast', 70], ['golden', 90]];
 // the first time someone opens the ride in this browser, Devices opens by itself as the "get ready" step
+/* ---------- the map and the height profile ----------
+   Drawn from the road itself, four times a second. Which are shown is kept in this browser. */
+const drawPanels = (() => {
+  const KEY = 'golden-hour-ride-panels', set = { map: true, prof: 'lap' }, GOLD = '#ffcf8f';
+  try { const k = JSON.parse(localStorage.getItem(KEY)); if (k) { if (typeof k.map === 'boolean') set.map = k.map; if (['off', 'lap', 'near'].includes(k.prof)) set.prof = k.prof; } } catch {}
+  const wrap = s => ((s % LEN) + LEN) % LEN, high = s => { const f = wrap(s) / LEN * N, i = Math.floor(f) % N; return P[i].y + (P[(i + 1) % N].y - P[i].y) * (f - Math.floor(f)); };
+  // a canvas as sharp as the screen; null while it is not on show
+  const pen = c => { const w = c.clientWidth, h = c.clientHeight, k = Math.min(3, devicePixelRatio || 1); if (!w || !h) return null;
+    if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
+    const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h }; };
+  // the course for the map: about 600 points round the lap from the start line, east to the right and north up
+  const M = 600, pts = Array.from({ length: M + 1 }, (_, i) => P[Math.floor(wrap(START + i / M * LEN) / LEN * N) % N]);
+  const box = pts.reduce((b, p) => [Math.min(b[0], p.x), Math.max(b[1], p.x), Math.min(b[2], p.z), Math.max(b[3], p.z)], [1e9, -1e9, 1e9, -1e9]), here = mkPose();
+  const dot = (g, x, y, r, fill, line) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); if (line) { g.lineWidth = 2; g.strokeStyle = line; g.stroke(); } };
+  const drawMap = done => {
+    const c = pen($('map-c')); if (!c) return; const { g, w, h } = c, k = Math.min((w - 16) / (box[1] - box[0]), (h - 16) / (box[3] - box[2]));
+    const X = p => w / 2 + (p.x - (box[0] + box[1]) / 2) * k, Y = p => h / 2 + (p.z - (box[2] + box[3]) / 2) * k, n = Math.floor(done / LEN * M);
+    at(st.s, here); g.lineJoin = g.lineCap = 'round'; g.lineWidth = 2.5;
+    g.beginPath(); for (const p of pts) g.lineTo(X(p), Y(p)); g.strokeStyle = 'rgba(255,255,255,.5)'; g.stroke();
+    g.beginPath(); for (let i = 0; i <= n; i++) g.lineTo(X(pts[i]), Y(pts[i])); g.lineTo(X(here.p), Y(here.p)); g.strokeStyle = GOLD; g.lineWidth = 3; g.stroke();
+    dot(g, X(pts[0]), Y(pts[0]), 3.5, '#fff'); dot(g, X(here.p), Y(here.p), 4.5, '#2a1b0a', '#fff');
+    $('map-t').textContent = `Lap ${lap.n} · ${(done / 1000).toFixed(1)} / ${(LEN / 1000).toFixed(1)} km`;
+  };
+  const steep = p => p >= 10 ? '#e5533d' : p >= 7 ? '#f5923e' : p >= 4 ? '#f2d03b' : p >= 2 ? '#58b862' : '';
+  const drawProf = done => {
+    const c = pen($('prof-c')); if (!c) return; const { g, w, h } = c, near = set.prof === 'near' && LEN > 6000;
+    const a = near ? done - 1000 : 0, span = near ? 6000 : LEN, L = 40, B = 16, W = w - L - 4, H = h - B - 6, n = Math.max(24, Math.round(W / 3));      // one bar each three pixels
+    const ys = Array.from({ length: n + 1 }, (_, i) => high(START + a + i / n * span)), lo = Math.min(...ys), hi = Math.max(...ys), rise = Math.max(hi - lo, 20);
+    const X = m => L + (m - a) / span * W, Y = y => 6 + H - (y - lo) / rise * H, x = X(done), base = 6 + H;
+    for (let i = 0; i < n; i++) { const col = steep((ys[i + 1] - ys[i]) / (span / n) * 100); if (!col) continue;
+      const l = L + i / n * W, r = L + (i + 1) / n * W; g.fillStyle = col; g.beginPath(); g.moveTo(l, base); g.lineTo(l, Y(ys[i])); g.lineTo(r, Y(ys[i + 1])); g.lineTo(r, base); g.fill(); }
+    g.beginPath(); ys.forEach((y, i) => g.lineTo(L + i / n * W, Y(y))); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke();
+    g.fillStyle = 'rgba(20,16,12,.55)'; g.fillRect(L, 0, x - L, base);      // the road already ridden, dimmed
+    g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(L, base, W, 1);
+    g.fillStyle = '#fff'; g.font = '11px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(Math.round(lo + rise) + ' m', L - 6, 14); g.fillText(Math.round(lo) + ' m', L - 6, base);
+    const step = [500, 1000, 2000, 5000, 10000, 20000].find(d => d / span * W >= 48) || 50000; g.textAlign = 'center';
+    for (let m = Math.ceil(a / step) * step; m <= a + span; m += step) { const t = String(+(wrap(m) / 1000).toFixed(1)); if (X(m) < w - 8) g.fillText(t, X(m), h - 3); }
+    g.fillStyle = '#fff'; g.fillRect(x - 1, 0, 2, base); dot(g, x, Y(high(st.s)), 4, '#2a1b0a', '#fff');
+  };
+  const draw = () => { const done = wrap(st.s - START); if (set.map) drawMap(done); if (set.prof !== 'off') drawProf(done); };
+  const apply = () => {
+    $('map').hidden = !set.map; $('prof').hidden = set.prof === 'off'; document.body.classList.toggle('map', set.map); document.body.classList.toggle('prof', set.prof !== 'off');
+    $('mapsw').setAttribute('aria-checked', set.map); for (const b of $('profseg').children) b.classList.toggle('on', b.dataset.p === set.prof);
+    try { localStorage.setItem(KEY, JSON.stringify(set)); } catch {}
+    draw();
+  };
+  $('mapsw').addEventListener('click', () => { set.map = !set.map; apply(); });
+  $('profseg').addEventListener('click', e => { const p = e.target.dataset.p; if (p) { set.prof = p; apply(); } });
+  apply();
+  return draw;
+})();
 /* ---------- streaming view ----------
    Switched on in Settings, or by ending the address with ?stream (or ?stream=Your+name). Kept in this browser. */
 {
@@ -5564,6 +5658,7 @@ function tick() {
     }
     drawWork();
     { const b = hrNow(), c = cadNow(); $('h-hr').hidden = !hrm.dev; if (hrm.dev) $('h-bpm').textContent = b || '–'; $('h-cad').hidden = c === null; if (c !== null) $('h-rpm').textContent = Math.round(c); }
+    stepAuto(); drawPanels();
     $('h-gear').hidden = $('gearrow').hidden = $('hills').hidden = !bike.point || wo.on; // gears and hills only mean something while a trainer is taking the gradient
     $('h-pacer').hidden = !pacer.on; if (pacer.on) $('h-gap').textContent = gapText();
     $('h-ghost').hidden = !ghost.on; if (ghost.on) $('h-ggap').textContent = ghostGapText();
