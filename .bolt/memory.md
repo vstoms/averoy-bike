@@ -3,7 +3,7 @@
 ## Product intent & audience
 
 - Static website bundling a Minecraft-style world ("Averoya") with sounds, textures, and an "Alpine Pass" area (~34 MB built output).
-- Intended for self-hosting; project has SELF-HOSTING documentation.
+- Intended for self-hosting; project has SELF-HOSTING documentation (kept up to date with build changes).
 
 ## Brand personality & voice
 
@@ -15,14 +15,13 @@
 
 ## Decisions, constraints & rationale
 
-- Project is a plain static site built via shell scripts; originally had no `package.json`, which broke deployment (npm ENOENT).
-- Added root `package.json` whose `build` script runs the existing site-packing script, so the deployment's `npm run build` succeeds.
-- Build script extended to support output to `dist/` (deployment target) while still defaulting to `site/` for manual use per SELF-HOSTING docs; backward compatible.
-- Verified `npm run build` end-to-end; output ~34 MB including world, sounds, textures, Alpine Pass files.
-- User was advised to retry deployment.
+- Root `package.json` added so deployment's `npm run build` works; its `build` script targets the deployment output directory (`dist/`), with manual builds still documented in SELF-HOSTING docs.
+- Deployment environment's shell only supports a tiny shell subset — `sh build-site.sh` failed with "unsupported shell syntax". Rationale: shell scripting is a dead end on that platform.
+- Replaced the shell build script with a plain Node build script (Node is always available where npm runs); old shell script removed. Build verified end-to-end (~34 MB output: ride page, Averoya world, textures, sounds, Alpine Pass files).
+- Self-hosting documentation updated to reflect the Node build script.
 
 ## Open questions & assumptions
 
-- No build tooling beyond shell scripts (no bundler/framework) — confirm if a JS framework will be introduced later.
+- No bundler/framework beyond the Node build script — confirm if a JS framework will be introduced later.
 - Exact deployment platform/requirements beyond `dist/` output are unknown.
-- Whether `site/` default output should remain canonical or migrate fully to `dist/`.
+- Whether the manual/local build default output should stay aligned with `dist/` or remain separate.
