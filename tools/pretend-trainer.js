@@ -1,4 +1,6 @@
 // A pretend smart trainer and heart rate strap, for testing without a bike: open the ride with ?trainer=pretend.
+// &kind=fortius is FortiusANT that thinks an earlier visit still has control; &kind=fec a Tacx without FTMS (&fecOnly: no power service
+// either); &kind=wahoo an older KICKR; &kind=power a power meter that takes no orders.
 // They speak the same Bluetooth messages real ones do, so the ride cannot tell the difference. Never published.
 // window.pretend.legs (0 to 1) is how strong the rider feels: turn it down to see the trainer ease off. .stop = true stops pedalling.
 const u16 = n => [n & 255, (n >> 8) & 255];
@@ -19,7 +21,19 @@ export function pretend(opts = {}) {
     part += me.cad / 60 * dt; while (part >= 1) { part--; revs++; when = now / 1000 * 1024 - part / Math.max(0.2, me.cad / 60) * 1024; }
     const w = Math.max(0, Math.round(me.watts + (me.stop ? 0 : (Math.random() - 0.5) * 9))); power.say([...u16(0x20), ...u16(w), ...u16(revs & 65535), ...u16(Math.round(when) & 65535)]); bikeData.say([...u16(0x44), ...u16(0), ...u16(Math.round(me.cad * 2)), ...u16(w)]); }, 500);
   setInterval(() => heart.say([0x00, Math.round(me.bpm + (Math.random() - 0.5) * 2)]), 1000);
-  me.trainer = device('pretend-trainer', 'Pretend trainer', { ...(opts.ftmsOnly ? {} : { cycling_power: { cycling_power_measurement: power } }), 0x1826: { 0x2AD9: point, 0x2AD2: bikeData, 0x2ACC: feature } });
+  // the other kinds: what each is told lands in the same mode, target and grade
+  const view = b => new DataView(b.buffer, b.byteOffset, b.byteLength), kind = opts.kind;
+  const fecAsk = new Ch(b => { me.log.push([...b]); const v = view(b); if (b.length !== 13 || b.reduce((a, c) => a ^ c, 0)) return void (me.bad = (me.bad || 0) + 1);
+    if (b[4] === 0x33) { me.mode = 'sim'; me.grade = v.getUint16(9, true) / 100 - 200; } else if (b[4] === 0x31) { me.mode = 'erg'; me.target = v.getUint16(10, true) / 4; } }), fecSay = new Ch();
+  const wahoo = new Ch(b => { me.log.push([...b]); const v = view(b); if (b[0] === 0x20) me.open = b[1] === 0xEE && b[2] === 0xFC; else if (!me.open) me.bad = (me.bad || 0) + 1;
+    else if (b[0] === 0x46) { me.mode = 'sim'; me.grade = (v.getUint16(1, true) / 32768 - 1) * 100; } else if (b[0] === 0x42) { me.mode = 'erg'; me.target = v.getUint16(1, true); } });
+  if (kind === 'fec') setInterval(() => { const w = Math.round(me.watts), m = [0xA4, 9, 0x4E, 5, 0x19, 0, Math.round(me.cad), 0, 0, w & 255, w >> 8 & 15, 0x20]; fecSay.say([...m, m.reduce((a, c) => a ^ c, 0)]); }, 250);
+  const plain = new Ch(); if (kind) setInterval(() => plain.say([0, 0, ...u16(Math.round(me.watts))]), 500);      // power without crank turns
+  const tied = new Ch(b => { if (b[0] === 0) { me.log.push([...b]); setTimeout(() => tied.say([0x80, 0, 5]), 20); } else { point.w(b); setTimeout(() => tied.say([0x80, b[0], b[0] === 7 ? 4 : 1]), 20); } });
+  const KINDS = { fortius: { 0x1826: { 0x2AD9: tied, 0x2AD2: bikeData, 0x2ACC: feature } }, power: { cycling_power: { cycling_power_measurement: power } },
+    fec: { ...(opts.fecOnly ? {} : { cycling_power: { cycling_power_measurement: plain } }), '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e': { '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e': fecSay, '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e': fecAsk } },
+    wahoo: { cycling_power: { cycling_power_measurement: power, 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b': wahoo } } };
+  me.trainer = device('pretend-trainer', 'Pretend trainer', KINDS[kind] || { ...(opts.ftmsOnly ? {} : { cycling_power: { cycling_power_measurement: power } }), 0x1826: { 0x2AD9: point, 0x2AD2: bikeData, 0x2ACC: feature } });
   me.strap = device('pretend-strap', 'Pretend strap', { heart_rate: { heart_rate_measurement: heart } });
   return me;
 }

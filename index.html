@@ -3668,9 +3668,10 @@ $('connrow').addEventListener('click', () => setDevices(true));
 $('c').addEventListener('click', () => { setMenu(false); setDevices(false); $('help').hidden = true; $('places').hidden = true; if (!$('log').hidden) $('logbtn').click(); });
 addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) setMenu($('menu').hidden); });
 $('logbtn').addEventListener('click', () => setTimeout(() => { if (!$('log').hidden) { setMenu(false); setDevices(false); $('help').hidden = true; } }, 0));   // after the log has opened
-/* Smart trainer. Power is read from the Cycling Power service, or from FTMS when that is all it has. If the trainer has the Fitness Machine
-   Service (FTMS), the game takes control of it and sends the road gradient, so climbs feel harder on the bike.
-   Without FTMS, or if the trainer refuses control, it stays power only. */
+/* Smart trainer. Power is read from the Cycling Power service, or from FTMS when that is all it has. The game then takes control
+   of it and sends the road gradient, so climbs feel harder on the bike. It tries, in turn, the Fitness Machine Service (FTMS: most trainers,
+   and FortiusANT), Tacx's FE-C over Bluetooth (NEO 2 Smart, Flux, Vortex and others without FTMS), and Wahoo's own messages (older KICKRs).
+   If the trainer takes none of them, it stays power only. */
 const FTMS = 0x1826, FTMS_POINT = 0x2AD9, FTMS_BIKE = 0x2AD2;   // service, its Control Point, and its Indoor Bike Data
 // Indoor Bike Data: a flags word, then only the fields the flags say are there, in a fixed order.
 // Power (bit 6) comes after speed (present when bit 0 is clear), average speed, cadence, average cadence,
@@ -3701,10 +3702,17 @@ function crankCadence(d) {
 }
 const setCad = c => { if (c === null) return; bike.cad = c; bike.cadAt = performance.now(); };
 const cadNow = () => bike.dev && bike.cadAt && performance.now() - bike.cadAt < 5000 ? bike.cad : null;      // null: this trainer does not say
+// Tacx FE-C over Bluetooth: ANT+ messages carried by a service of Tacx's own. FEC_SAY is what the trainer tells us, FEC_ASK where we write.
+const FEC = '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e', FEC_SAY = '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e', FEC_ASK = '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
+const WAHOO = 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b';      // Wahoo's control characteristic, inside the Cycling Power service
+// FE-C page 25, Specific Trainer Data: cadence in its third byte, power in 12 bits after the accumulated power. Null for the other pages.
+const fecPage = d => d.byteLength >= 12 && d.getUint8(0) === 0xA4 && d.getUint8(4) === 0x19;
+const fecCadence = d => fecPage(d) && d.getUint8(6) !== 0xFF ? d.getUint8(6) : null;
+const fecPower = d => { if (!fecPage(d)) return null; const w = d.getUint8(9) | (d.getUint8(10) & 0x0F) << 8; return w === 0xFFF ? null : w; };
 const OP_CONTROL = 0x00, OP_SIM = 0x11, OP_REPLY = 0x80, OP_OK = 0x01;
 const OP_POWER = 0x05, OP_START = 0x07, FTMS_FEATURE = 0x2ACC;      // hold this many watts (ERG mode); begin; and what the trainer says it can do
 const wo = { on: false, w: null, t: 0, bias: 1, give: 1, log: [] };      // the workout being ridden, see 'workouts' further down
-const bike = { dev: null, known: null, point: null, erg: false, mode: 'sim', watts: -1, refused: 0, crank: null, busy: false, sent: 0, at: 0, fails: 0, timer: 0, tries: 0 };
+const bike = { dev: null, known: null, point: null, ctl: null, erg: false, mode: 'sim', watts: -1, refused: 0, crank: null, busy: false, sent: 0, at: 0, fails: 0, timer: 0, tries: 0 };
 // How much of the road's gradient the trainer is asked to feel. Half by default, like most indoor games,
 // so a 10 % climb pedals like 5 %; descents count half again. ?hills=100 gives the full gradient, ?hills=0 none.
 const HILLS_KEY = 'golden-hour-ride-hills';         // kept in this browser; ?hills= sets it for one visit
@@ -3788,8 +3796,8 @@ async function sendGrade() {
   bike.busy = true; bike.at = now;
   const point = bike.point;
   try {
-    if (hold !== null) { if (bike.mode !== 'erg') await ftmsAsk(point, [OP_START]).catch(() => {}); await point.writeValueWithResponse(powerParams(hold)); bike.watts = hold; bike.mode = 'erg'; }      // (some trainers want to be told to start before they will hold a power; the rest say no and carry on)
-    else { await point.writeValueWithResponse(simParams(g)); bike.sent = g; bike.mode = 'sim'; }
+    if (hold !== null) { if (bike.mode !== 'erg') await bike.ctl.start(); await bike.ctl.power(hold); bike.watts = hold; bike.mode = 'erg'; }
+    else { if (bike.mode !== 'sim') await bike.ctl.road(); await bike.ctl.grade(g); bike.sent = g; bike.mode = 'sim'; }
     bike.fails = 0;
   } catch (err) {
     // three misses in a row: give up on control and carry on with power only
@@ -3798,19 +3806,57 @@ async function sendGrade() {
   bike.busy = false;
 }
 
-async function ftmsStart(server) {
-  try {
-    const point = await (await server.getPrimaryService(FTMS)).getCharacteristic(FTMS_POINT);
-    await point.startNotifications();
-    await ftmsAsk(point, [OP_CONTROL]);
-    // can it hold a power? It says so in its list of features; if it keeps no list, try it and see
-    let erg = true; try { const f = await (await (await server.getPrimaryService(FTMS)).getCharacteristic(FTMS_FEATURE)).readValue(); if (f.byteLength >= 8) erg = !!(f.getUint32(4, true) & 0x08); } catch {}
-    point.addEventListener('characteristicvaluechanged', e => { const d = e.target.value; if (d.byteLength < 3 || d.getUint8(0) !== OP_REPLY || d.getUint8(1) !== OP_POWER) return;
-      if (d.getUint8(2) === OP_OK) bike.refused = 0; else if (++bike.refused >= 3 && bike.erg) { bike.erg = false; toast('This trainer will not hold a power. Ride to the target instead'); } });
-    Object.assign(bike, { erg, mode: 'sim', watts: -1, refused: 0 });
-    Object.assign(bike, { point, busy: false, sent: 0, at: 0, fails: 0 });
+// Each way of controlling a trainer gives back the same few things: point (where it is written), erg (can it hold a power?), grade(%) and
+// power(watts), start() before the first power, and road() before the gradient takes over again. Each throws if the trainer does not take it.
+const nothing = async () => {};
+const put = (ch, bytes) => ch.properties && !ch.properties.write && ch.properties.writeWithoutResponse ? ch.writeValueWithoutResponse(bytes) : ch.writeValueWithResponse(bytes);
+
+async function ftmsControl(server) {
+  const service = await server.getPrimaryService(FTMS), point = await service.getCharacteristic(FTMS_POINT);
+  await point.startNotifications();
+  // A trainer may refuse because it thinks an earlier visit still has control (FortiusANT does, if you come back within a second or so).
+  // If it still takes a gradient, that is control enough.
+  try { await ftmsAsk(point, [OP_CONTROL]); } catch (err) { if (err.message !== 'trainer refused') throw err; await ftmsAsk(point, new Uint8Array(simParams(0).buffer)); }
+  // can it hold a power? It says so in its list of features; if it keeps no list, try it and see
+  let erg = true; try { const f = await (await service.getCharacteristic(FTMS_FEATURE)).readValue(); if (f.byteLength >= 8) erg = !!(f.getUint32(4, true) & 0x08); } catch {}
+  point.addEventListener('characteristicvaluechanged', e => { const d = e.target.value; if (d.byteLength < 3 || d.getUint8(0) !== OP_REPLY || d.getUint8(1) !== OP_POWER) return;
+    if (d.getUint8(2) === OP_OK) bike.refused = 0; else if (++bike.refused >= 3 && bike.erg) { bike.erg = false; toast('This trainer will not hold a power. Ride to the target instead'); } });
+  return { point, erg, road: nothing, grade: g => point.writeValueWithResponse(simParams(g)), power: w => point.writeValueWithResponse(powerParams(w)),
+    start: () => ftmsAsk(point, [OP_START]).catch(() => {}) };      // (some trainers want to be told to start before they will hold a power; the rest say no and carry on)
+}
+
+// One FE-C message: sync, length 9, Acknowledged Data, channel 5, an 8-byte page, then the exclusive-or of everything before it.
+// Page 51 is the gradient (0.01 %, from -200 %) and rolling resistance (0.00005); page 50 the drag (0.01 kg/m), wind (km/h, from -127) and
+// drafting (0.01), sent so the trainer uses the ride's own drag and not FE-C's heavier default; page 49 a power to hold (0.25 W).
+const fecMessage = page => { const m = [0xA4, 0x09, 0x4F, 0x05, ...page]; m.push(m.reduce((a, b) => a ^ b, 0)); return Uint8Array.from(m); };
+async function fecControl(server) {
+  const point = await (await server.getPrimaryService(FEC)).getCharacteristic(FEC_ASK);
+  const road = () => put(point, fecMessage([0x32, 0xFF, 0xFF, 0xFF, 0xFF, Math.round(0.5 * 1.2 * 0.32 / 0.01), 127, 100]));
+  await road();
+  return { point, erg: true, road, start: nothing,
+    grade: pct => { const n = Math.round((pct + 200) * 100); return put(point, fecMessage([0x33, 0xFF, 0xFF, 0xFF, 0xFF, n & 0xFF, n >> 8, Math.round(0.004 / 0.00005)])); },
+    power: w => { const n = Math.max(0, Math.min(4000, Math.round(w * 4))); return put(point, fecMessage([0x31, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, n & 0xFF, n >> 8])); } };
+}
+
+// Wahoo's messages: unlock; weight (0.01 kg), rolling resistance (0.0001) and drag (0.001 kg/m); gradient, as a share of 32768 either way
+// of level; and a power to hold, in watts. Wahoo does not publish them: these are as Auuki and GoldenCheetah send them.
+async function wahooControl(server) {
+  const point = await (await server.getPrimaryService('cycling_power')).getCharacteristic(WAHOO), u16 = n => [n & 0xFF, n >> 8 & 0xFF], say = (...b) => put(point, Uint8Array.from(b));
+  try { await point.startNotifications(); } catch {}
+  const road = () => say(0x43, ...u16(MASS * 100), ...u16(Math.round(0.004 / 0.0001)), ...u16(Math.round(0.5 * 1.2 * 0.32 / 0.001)));
+  await say(0x20, 0xEE, 0xFC); await road();
+  return { point, erg: true, road, start: nothing, grade: pct => say(0x46, ...u16(Math.round((pct / 100 + 1) * 32768))), power: w => say(0x42, ...u16(Math.max(0, Math.min(2000, w)))) };
+}
+
+async function takeControl(server) {
+  bike.point = bike.ctl = null; clearInterval(bike.timer);
+  for (const way of [ftmsControl, fecControl, wahooControl]) {
+    let ctl; try { ctl = await way(server); } catch (err) { continue; }
+    if (!server.connected) return;
+    Object.assign(bike, { ctl, point: ctl.point, erg: ctl.erg, mode: 'sim', watts: -1, refused: 0, busy: false, sent: 0, at: 0, fails: 0 });
     bike.timer = setInterval(sendGrade, 250);
-  } catch (err) { bike.point = null; }                     // no FTMS, or control not given: power only
+    return;
+  }
 }
 
 // give up on a slow Bluetooth step instead of hanging on it
@@ -3823,14 +3869,17 @@ async function useTrainer(dev) {
   try { server = await within(dev.gatt.connect(), 8000); }
   catch (err) { try { dev.gatt.disconnect(); } catch {} throw err; }
   // Power comes from the Cycling Power service when the trainer has it; some trainers and smart bikes only
-  // report it inside FTMS's Indoor Bike Data, so that is the fallback.
+  // report it inside FTMS's Indoor Bike Data, or a Tacx's FE-C pages, so those are the fallbacks.
   let ch, read;
   try {
     ch = await (await server.getPrimaryService('cycling_power')).getCharacteristic('cycling_power_measurement');
     read = d => { setCad(crankCadence(d)); return d.getInt16(2, true); };
   } catch (err) {
     try { ch = await (await server.getPrimaryService(FTMS)).getCharacteristic(FTMS_BIKE); read = d => { setCad(bikeDataCadence(d)); return bikeDataPower(d); }; }
-    catch (err2) { try { dev.gatt.disconnect(); } catch {} throw new Error('no power'); }
+    catch (err2) {
+      try { ch = await (await server.getPrimaryService(FEC)).getCharacteristic(FEC_SAY); read = d => { setCad(fecCadence(d)); return fecPower(d); }; }
+      catch (err3) { try { dev.gatt.disconnect(); } catch {} throw new Error('no power'); }
+    }
   }
   await ch.startNotifications();
   ch.addEventListener('characteristicvaluechanged', e => {
@@ -3845,13 +3894,14 @@ async function useTrainer(dev) {
     });
   }
   bike.crank = null; bike.cadAt = 0;
-  try {                                                      // a trainer that leaves crank turns out of its power messages may still give cadence in its FTMS ones
-    const bd = await (await server.getPrimaryService(FTMS)).getCharacteristic(FTMS_BIKE);
-    if (bd !== ch) { await bd.startNotifications(); bd.addEventListener('characteristicvaluechanged', e => { if (!bike.crank) setCad(bikeDataCadence(e.target.value)); }); }
+  // a trainer that leaves crank turns out of its power messages may still give cadence in its FTMS ones, or a Tacx in its FE-C ones
+  for (const [service, name, cadence] of [[FTMS, FTMS_BIKE, bikeDataCadence], [FEC, FEC_SAY, fecCadence]]) try {
+    const bd = await (await server.getPrimaryService(service)).getCharacteristic(name);
+    if (bd !== ch) { await bd.startNotifications(); bd.addEventListener('characteristicvaluechanged', e => { if (!bike.crank) setCad(cadence(e.target.value)); }); }
   } catch {}
   bike.dev = bike.known = dev; bike.tries = 0; bike.since = performance.now(); bike.heard = 0; $('bt').title = dev.name || '';
   try { localStorage.setItem(TRAINER_KEY, JSON.stringify({ id: dev.id, name: dev.name || '' })); } catch {}
-  await ftmsStart(server);
+  await takeControl(server);
   if (dev.gatt.connected) btLabel();
 }
 
@@ -3926,7 +3976,7 @@ $('bt').addEventListener('click', async () => {
     // nothing remembered, or it did not answer: show the browser's list of trainers nearby
     btLabel();
     $('ds-trainer').textContent = 'Pick your trainer from the list, then press Pair';   // the browser's own box opens next; we cannot restyle it, only introduce it
-    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: ['cycling_power'] }, { services: [FTMS] }], optionalServices: ['cycling_power', FTMS] });
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: ['cycling_power'] }, { services: [FTMS] }, { services: [FEC] }, { namePrefix: 'Fortius' }], optionalServices: ['cycling_power', FTMS, FEC] });
     $('ds-trainer').textContent = 'Connecting…';
     if (bike.dev && bike.dev !== dev) { const old = bike.dev; bike.known = dev; try { old.gatt.disconnect(); } catch {} }
     await useTrainer(dev);
@@ -4232,7 +4282,7 @@ function workDone() {
 }
 st.wo = wo; st.workStart = workStart; st.WK = WK; st.setFTP = setFTP; st.cad = cadNow; st.hr = hrNow;      // for testing
 // ?trainer=pretend: a pretend trainer and strap, to try all this without a bike (tools/pretend-trainer.js; not part of the published ride)
-if (new URLSearchParams(location.search).get('trainer') === 'pretend') import('./tools/pretend-trainer.js').then(async m => { const keep = [TRAINER_KEY, HR_KEY].map(k => [k, localStorage.getItem(k)]); window.pretend = m.pretend({ erg: !new URLSearchParams(location.search).has('noerg'), ftmsOnly: new URLSearchParams(location.search).has('ftmsonly') }); await useTrainer(window.pretend.trainer); await useStrap(window.pretend.strap); for (const [k, v] of keep) v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); btLabel(); hrLabel(); }).catch(err => console.warn('no pretend trainer', err));
+if (new URLSearchParams(location.search).get('trainer') === 'pretend') import('./tools/pretend-trainer.js').then(async m => { const keep = [TRAINER_KEY, HR_KEY].map(k => [k, localStorage.getItem(k)]); window.pretend = m.pretend({ erg: !new URLSearchParams(location.search).has('noerg'), ftmsOnly: new URLSearchParams(location.search).has('ftmsonly'), fecOnly: new URLSearchParams(location.search).has('fecOnly'), kind: new URLSearchParams(location.search).get('kind') }); await useTrainer(window.pretend.trainer); await useStrap(window.pretend.strap); for (const [k, v] of keep) v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); btLabel(); hrLabel(); }).catch(err => console.warn('no pretend trainer', err));
 
 /* ---------- ride log: distance ridden, kept in this browser (localStorage) ---------- */
 {
