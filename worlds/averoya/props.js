@@ -35,7 +35,7 @@ function hullShape() {
 
 // One atlas: symbols at the top, blue place names in the middle, yellow distance boards below.
 function signFaces() {
-  const canvas=document.createElement('canvas'); canvas.width=canvas.height=1024;
+  const canvas=document.createElement('canvas'); canvas.width=1024; canvas.height=2048;
   const g=canvas.getContext('2d'), faces=new Map();
   g.textAlign='center'; g.textBaseline='middle'; g.lineJoin='round';
   let slot=0;
@@ -73,7 +73,7 @@ function signFaces() {
     faces.set(name,[x+1,y+1,254,62]);
   });
   let boards=0;
-  function distanceBoard(s,destinations,length) {
+  function distanceBoard(s,destinations,length,way) {
     const x=boards%3*336,y=640+Math.floor(boards/3)*96, face=`distance${boards++}`;
     g.save(); g.translate(x,y);
     g.strokeStyle=g.fillStyle='#ffca24';
@@ -83,7 +83,7 @@ function signFaces() {
     g.lineTo(36,76); g.lineTo(26,76); g.lineTo(26,37); g.lineTo(14,41); g.fill();
     g.font='bold 35px sans-serif';
     destinations.forEach(({name,at},i)=>{
-      const km=Math.round(((at-s+length)%length)/1000);
+      const km=Math.round((((at-s)*way+length)%length)/1000);
       g.textAlign='left'; g.fillText(name,60,30+i*38,198);
       g.textAlign='right'; g.fillText(km,314,30+i*38);
     });
@@ -183,7 +183,7 @@ export function props(kit,land,add,occupied,materials) {
     const [u,v,a,b]=faces.get(face), j=xyz.length/3;
     for(const [i,k] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
       xyz.push(c[0]+rx*i*w/2,c[1]+k*h/2,c[2]+rz*i*w/2);
-      uv.push((u+(i+1)/2*a)/1024,1-(v+(1-k)/2*b)/1024);
+      uv.push((u+(i+1)/2*a)/1024,1-(v+(1-k)/2*b)/2048);
     }
     index.push(j,j+1,j+2,j+2,j+1,j+3);
   }
@@ -198,7 +198,7 @@ export function props(kit,land,add,occupied,materials) {
       const front=[c[0]-tx*.06,c[1],c[2]-tz*.06];
       if(board) {
         if(occupied(x-rx*w/2,z-rz*w/2,.5) || occupied(x+rx*w/2,z+rz*w/2,.5)) continue;
-        face=distanceBoard(s+shift*way,face,road.length);
+        face=distanceBoard(s+shift*way,face,road.length,way);
       }
       panel(front,rx,rz,w,h,face);
       if(!face.startsWith('speed') && !face.startsWith('bend')) panel([c[0]-tx*.03,c[1],c[2]-tz*.03],-rx,-rz,w,h,'back');
@@ -234,12 +234,6 @@ export function props(kit,land,add,occupied,materials) {
   destinations.forEach(({at},i)=>{
     sign(at+260,[destinations[(i+1)%n],destinations[(i+2)%n]],4.05,1.14,1,2.3);
   });
-  const signs=new THREE.BufferGeometry();
-  signs.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-  signs.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  signs.setIndex(index); signs.computeVertexNormals();
-  // A little of the light comes straight back, as from a reflective sheet.
-  scene.add(new THREE.Mesh(signs,new THREE.MeshLambertMaterial({map,alphaTest:.5,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:.16})));
 
   /* ---------- wrapped bales on the hayfields ---------- */
   for(let s=60;s<road.length;s+=85) for(const side of [-1,1]) {
@@ -288,5 +282,21 @@ export function props(kit,land,add,occupied,materials) {
       }
     }
   }
+
+  // The same bend warnings and distance boards for riders going the other way round. They come last,
+  // so that the bales, sheep and boats keep their places.
+  for(let s=road.length,quiet=Infinity;s>0;s-=10) {
+    const bend=-turn(s-80); if(Math.abs(bend)<.87 || s>quiet) continue;
+    sign(s+110,`bend${Math.sign(bend)}`,.95,.95,-1); quiet=s-420;
+  }
+  destinations.forEach(({at},i)=>{
+    sign(at-260,[destinations[(i+n-1)%n],destinations[(i+n-2)%n]],4.05,1.14,-1,2.3);
+  });
+  const signs=new THREE.BufferGeometry();
+  signs.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  signs.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  signs.setIndex(index); signs.computeVertexNormals();
+  // A little of the light comes straight back, as from a reflective sheet.
+  scene.add(new THREE.Mesh(signs,new THREE.MeshLambertMaterial({map,alphaTest:.5,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:.16})));
   return {blocked,layers,counts:{jetties:built.length}};
 }
