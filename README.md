@@ -1,69 +1,106 @@
-# averoy-bike
+# Averøya rundt
 
-Averøya rundt: an indoor ride around Averøya, Norway, in the browser. It is a copy of [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride) by Jamie Marsland (MIT) with Averøya as its only course. To run or host it, see [SELF-HOSTING.md](SELF-HOSTING.md).
+An indoor bike ride around Averøya, Norway, that runs in the browser. Connect a smart trainer and ride the island in low autumn sun: past farms, fjords and birches, and Kvernes stave church.
 
-Averøya map data: terrain © Kartverket; roads, buildings and land © OpenStreetMap contributors (ODbL); horizon from Mapzen terrain tiles and OpenFreeMap. The files in `worlds/averoya/` made from this data stay under those terms.
+![The road out of Bruhagen, with red houses and autumn birches in low sun](assets/share.jpg)
 
-The original README follows. The other courses it describes, and `deploy.sh`, are not in this copy.
+It is built on [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-ride) by Jamie Marsland (MIT), with Averøya as its only course.
 
----
+## The route
 
-# Golden Hour Ride
+- One lap is 49.6 km with 645 m of climbing. The steepest slope is about 12 %.
+- It starts and finishes in Bruhagen, heading along Kvernesveien toward Kvernes.
+- The road follows a real GPS recording. Terrain, roads, buildings and place names come from survey and map data; the scenery is stylised.
+- Yellow signs show the distance in kilometres to two villages ahead along the loop. Look for grazing sheep in the fields and cloud shadows passing over the hills.
 
-A proof-of-concept indoor cycling ride that runs in the browser (Three.js, one `index.html`).
+## Ride it on your computer
 
-Live: https://golden-hour-ride.space.fast/ · Leckhampton loop: https://golden-hour-ride.space.fast/?course=leckhampton · The Four Seasons: https://golden-hour-ride.space.fast/?season=autumn · Atlantic Coast: https://golden-hour-ride.space.fast/?theme=coast
+```sh
+git clone https://github.com/vstoms/averoy-bike
+cd averoy-bike
+python3 -m http.server 8791 --bind 127.0.0.1
+```
+
+Open http://localhost:8791/ in Chrome or Edge. Other browsers cannot connect to Bluetooth trainers. You need internet access, because the 3D engine loads from a CDN.
+
+To put it on your own server, see [SELF-HOSTING.md](SELF-HOSTING.md). Bluetooth needs `https://` there.
+
+## Connect your trainer
+
+Press **Connect bike** and choose your trainer from the list.
+
+| Trainer | What you get |
+| --- | --- |
+| Bluetooth FTMS (most current smart trainers) | Power, hills, gears and workouts |
+| Older Tacx through [FortiusANT](https://github.com/WouterJD/FortiusANT), with its Bluetooth on | The same |
+| Tacx with FE-C over Bluetooth | The same |
+| Older Wahoo KICKR | The same |
+| Bluetooth power meter, or a trainer that takes no commands | Power only |
+| No trainer | Set your power in Settings or with the ↑ and ↓ keys |
+
+FortiusANT's connection, Tacx FE-C and Wahoo's own messages have so far been tested only with simulated trainers. ANT+ without Bluetooth is not supported.
+
+A Bluetooth heart rate strap can be connected in the same place. The last trainer is remembered, and a dropped connection is retried.
+
+If the trainer disconnects or sends no power for five seconds, the bike coasts and the workout pauses. Check the warning under average watts or open the bike menu. The workout resumes when power readings and pedalling return, unless you paused it yourself. A reading of 0 W still counts as a connection.
 
 ## What's in it
 
-- Atlantic Coast: a 4 km clifftop road round a headland at dusk, with a storm coming in. The sea is far below on your left the whole way. The road is wet and holds the sky in its puddles; the sea mirrors the cloud, the moon and the last light, with swell coming in and surf on the rocks. Rain falls in shafts out at sea, lightning comes now and then, and two lighthouses turn offshore. You ride the middle of the road, with the bike's own light ahead of you. It has one weather and one season, real climbs and descents, and its own lap times, ghost and ride log.
-- The Four Seasons: a 5.2 km country lane through an avenue of trees, past a lake, a wheat field, a flower meadow, a field of rape and a lone tree on a hill. Each lap moves on one season: the leaves turn and fall, snow settles, blossom comes, then summer. The weather follows the year (a spring shower, autumn mist, the first snow), and so does the sound. Choose it under the course button; the season buttons in Settings choose where in the year the ride begins. It keeps its own lap times, ghost and ride log.
-- Two more courses: an invented mountain valley, and a real 11.9 km Leckhampton loop built from Environment Agency lidar, dressed as the 19th-century hill (sheep, hay stooks, quarry smoke).
-- Four looks: Golden, Overcast, Rain and Mist. Buttons at the top, keys 1–4, or by voice.
-- Skip forward and back 250 m with the arrow keys.
-- Hide everything on screen for a clean view: the Hide info button, the H key, or say "hide". Press H, click, or say "show" to bring it back.
-- Power from a slider, or from a Bluetooth trainer (Chrome or Edge). If the trainer supports resistance control (FTMS, which includes FortiusANT; Tacx's FE-C over Bluetooth; or Wahoo's own messages on older KICKRs), the ride also sends it the road gradient, so climbs feel harder; the button shows "Trainer: power and gradient" or "Trainer: power only". The trainer feels half the road gradient by default; the − and + buttons beside the trainer button change that in steps of 10 %, from off to the full gradient, and the choice is kept in the browser (`?hills=` sets it for one visit). With voice on, say "easier" or "harder" to move it by 20 %, "flat" for off, or "full" for all of it. The last trainer is remembered: the button reads "Reconnect trainer" and rejoins it without the browser's device list where Chrome allows that, and a dropped connection is retried automatically.
-- A mini-map (the lap so far in gold) and a height profile coloured by steepness, for the whole lap or the next 5 km. Each can be turned off in Settings, and the browser remembers.
-- Auto gears, for a trainer that reports cadence: an easier gear below 60 rpm, a harder one above 90, both adjustable. Off until you turn it on in Settings.
-- Descents count half in the speed model and the rider brakes above 54 km/h, so downhill speed stays sensible.
-- Christmas sounds on the Christmas ride, all made in the browser: snow crunching under the tyres, a sleigh going by now and then (its bells shake faster the faster you ride), a church far down the valley ringing rounds, and a crackling fire and a music box playing Silent Night as you pass each chalet.
-- On the Christmas ride, three girls build a snowman in the meadow below the first chalet, by lantern light: one lifts the head on, one rolls the next ball in, and the smallest waves the carrot.
-- Also on the Christmas ride, every few minutes Father Christmas crosses the sky far off over the mountains: a spark with glitter falling behind it, and the sleigh and four reindeer just visible if you look. Faint sleigh bells cross the sky with him.
-- And one Christmas star stands over the mountains, with a long ray reaching down toward the valley. It is in view as the ride begins.
-- When a new course arrives, a rider who has been before sees one small card near the course button, once: Ride it, or Later. After that a dot stays on the course button until they open it. Christmas is announced each year from 1 December to 6 January. Someone visiting for the first time is told nothing.
-- Where each lap begins there is a marker on the verge and a worn line across the road: a kilometre stone on the Alps, a stone milestone on Leckhampton, a finger post on the lane and a lantern post at Christmas. It carries one gold mark for each lap of the ride, the newest glows as you cross, a soft bell sounds, and the lap time shows for a few seconds.
-- A streaming view, for riders putting the ride on YouTube or Twitch with streaming software: switch it on under Settings, or end the address with `?stream` or `?stream=Your+name`. The numbers gather into one strip at the top left, the bottom right is left clear for a camera, and the buttons hide while you ride.
-- Look around: hold and drag on the picture (or a finger on a touch screen) to turn your head, about 120 degrees either way and some way up and down. The handlebars stay facing the road. Let go and the view eases back.
-- Lap times, and a quiet lap target: choose Easy, Steady or Strong under Lap target in Settings (or My best, once you have finished a lap). At each quarter of the lap one line of text says how you are doing against that lap time, gold when you are ahead and plain when you are behind, then fades. Your best lap on each course is kept in the browser. A lap you skip part of does not count.
-- World sounds and music, made in ElevenLabs: birds, a stream, cowbells and a far church bell (sheep and a skylark on Leckhampton), each in its own place on the road, and a slow piece of music that loops with its end faded into its start. Switches and volumes are under Sound in Settings; by voice, "music on" and "music off". `tools/make-sounds.mjs` makes the sounds and `tools/finish-sounds.sh` trims them into `assets/sound/`.
-- Race your ghost: ride a course for five minutes or more and stop, and your fastest ride there is kept in the browser. Turn on Ghost in Settings (or say "ghost") and a see-through rider rides it again beside you.
-- Use your phone as a gear shifter: open Connect bike, choose Pair phone and scan the code. Tap Weather, Pacer or Sound on the phone for their choices. When you stop, the phone shows what the ride came to, with your lap times, and can fetch the ride file from the laptop to save or share. This needs the small relay in `remote/`, so it works on the hosted site but not when the ride is run locally.
+- **Hills:** the trainer feels half of each slope to begin with. Change it in Settings, from off to 100 %.
+- **Gears:** twelve virtual gears. **Auto gears** picks an easier one below 60 rpm and a harder one above 90; both numbers can be changed. It is off until you turn it on, and the trainer has to report cadence.
+- **Mini-map:** the lap so far in gold, and where you are. It can be turned off in Settings.
+- **Height profile:** the whole lap or the next 5 km, with climbs coloured green from 2 %, yellow from 4 %, orange from 7 % and red from 10 %. It can be turned off in Settings.
+- **Workouts:** twelve built-in sessions, including a ramp test that finds your FTP, or your own `.zwo`, `.erg` or `.mrc` file. A trainer with power control holds each target for you.
+- **Company:** a pacer at a set power, or a ghost of your best ride of five minutes or more.
+- **Lap target:** a lap time to ride against, or your own best.
+- **Handlebar controllers:** Zwift Ride directly, or others through the BikeControl app.
+- **Voice control:** say "gear up", "easier", "skip" or "stop". Help in Settings lists the rest.
+- **Streaming view:** gathers the numbers into one strip and leaves a corner clear for your camera.
+- **Look around:** drag on the picture to turn your head.
 
-## Run it locally
+Settings, best times, ghost and ride log are kept in your browser.
 
-```bash
-python3 -m http.server 8791
-```
+### Keys
 
-Then open http://localhost:8791/.
+| Key | Does |
+| --- | --- |
+| `M` | Settings |
+| `H` | Hide everything on screen |
+| `.` and `,` | Gear up and down |
+| `↑` and `↓` | More or less power, with no trainer |
+| `→` and `←` | Skip 250 m ahead or back |
 
-## Layout
+## Save your ride
 
-- `index.html` – the whole ride.
-- `assets/` – textures, course data, and the sounds in `assets/sound/`. `textures.js` is an embedded copy of the textures, used only when the page is opened straight from disk.
-- `tools/` – scripts that build the Leckhampton course data.
-- `remote/` – the phone gear shifter: the phone page, the laptop script and a small relay on Spacefast's Zero runtime. See `remote/README.md`.
-- `deploy.sh` – builds the published site from the ride plus `remote/`, and publishes it to Spacefast.
+Press **Stop ride**, then **Download ride file**. The `.tcx` file has power, heart rate, cadence and real positions, so Strava draws the ride on its map of Averøya. Upload it at [strava.com/upload](https://www.strava.com/upload/select).
 
-## Credits
+## What does not work in this copy
 
+The original site's phone gear shifter, Ride together and one-press Send to Strava need its author's server code. They do not work on a plain web server. The weather choices are not used on Averøya, which has its own light and sky.
+
+## For developers
+
+| Path | What it is |
+| --- | --- |
+| `index.html` | The ride: physics, trainer, screen and sound |
+| `kit-host.js` | Runs the Averøya world inside the ride |
+| `worlds/averoya/` | The world. A copy: it is edited in a separate project and refreshed by the build |
+| `workouts.js` | Built-in workouts and workout file reading |
+| `tools/build-site.mjs` | Makes `site/`, ready to copy to a server |
+| `tools/pretend-trainer.js` | A simulated trainer and heart rate strap |
+| `remote/`, `together.js`, `video/` | Kept from the original project |
+
+To try it without a bike, open http://localhost:8791/?trainer=pretend. Add `&kind=fortius`, `&kind=fec`, `&kind=wahoo` or `&kind=power` for the other kinds of trainer. This works from the repository, not from the built `site/`.
+
+Run `npm ci` and `npm run test:trainer` to check power loss and recovery with simulated trainers. The tests use Python 3 and Chromium (set `CHROMIUM` if it is not at `/usr/bin/chromium`). To try a dropout by hand, set `pretend.dropPower = true` in the browser console, then set it back to `false`.
+
+## Credits and licence
+
+- Original ride: Jamie Marsland.
+- Terrain: © Kartverket.
+- Roads, buildings, land and place names: © OpenStreetMap contributors (ODbL).
+- Horizon: Mapzen terrain tiles and OpenFreeMap.
 - Textures: Poly Haven (CC0).
-- Terrain: Environment Agency LiDAR Composite DTM, Open Government Licence v3.0.
-- Roads, woodland and field boundaries: © OpenStreetMap contributors, ODbL.
 - 3D engine: Three.js (MIT), loaded from jsDelivr.
 
-## Licence
-
-The code is released under the MIT licence: see `LICENSE`. Use it, change it, build your own ride.
-
-The MIT licence covers the code only. The course data in `assets/leckhampton.js` and `assets/leckhampton_osm.js` is derived from the sources credited above and stays under their terms: the Open Government Licence v3.0 for the terrain and the ODbL for the OpenStreetMap data. If you share or adapt that data, keep those credits.
+The code is under the MIT licence: see [LICENSE](LICENSE). The files in `worlds/averoya/` made from map data stay under the terms of their sources. If you share or adapt them, keep those credits.
