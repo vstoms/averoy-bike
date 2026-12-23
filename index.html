@@ -55,6 +55,7 @@
   .dd { display: inline-block; box-sizing: border-box; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); vertical-align: 1px; }
   .dd.ok { background: #6fd6ae; border-color: #6fd6ae; } .dd.warn { background: #ffb347; border-color: #ffb347; }
   #devlabel { margin-left: 3px; }
+  #devbtn.lost { border-color: #ffb347; color: #ffcf8f; background: rgba(32,19,8,.86); }
   #devices { position: fixed; top: 62px; right: 18px; width: 300px; max-width: calc(100vw - 36px); box-sizing: border-box; padding: 4px 16px; border-radius: 14px;
     background: rgba(20,16,12,.8); border: 1px solid rgba(255,255,255,.3); backdrop-filter: blur(8px); color: #fff; font-size: 13px; }
   #devices[hidden] { display: none; }
@@ -300,7 +301,7 @@
   <div id="places" hidden></div>
 </div>
 <div id="ctl">
-  <button id="devbtn" aria-expanded="false" title="Connect your bike, and turn on voice control"><span class="dd" id="dd-trainer"></span><span class="dd" id="dd-hr"></span><span class="dd" id="dd-voice"></span><span id="devlabel">Connect bike</span></button>
+  <button id="devbtn" aria-expanded="false" title="Connect your bike, and turn on voice control"><span class="dd" id="dd-trainer"></span><span class="dd" id="dd-hr"></span><span class="dd" id="dd-voice"></span><span id="devlabel" aria-live="polite">Connect bike</span></button>
   <button id="workbtn" title="Structured workouts: your trainer holds the power for each interval">Workouts</button>
   <button id="menubtn" aria-label="Settings" aria-expanded="false" title="Settings: weather, gears, hills, pacer, sound and more (M key)"><!-- cog icon from Feather, MIT licence --><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </div>
@@ -3467,7 +3468,8 @@ st.goNear = (x, z) => { let b = 0, bd = 1e12; for (let i = 0; i < N; i++) { cons
 st.weather = (n, i) => setWeather(n, i); st.dbg = { featAt, P, N, OPEN }; st.st0 = st0; st.settle = uSettle; st.len = LEN;
 const skip = m => { if (st.group && st.group.held) { toast('Skipping is off while the group is kept together'); return; } st.s = (((st.s + m) % LEN) + LEN) % LEN; if (st.lapVoid) st.lapVoid(); };   // a lap with a skip in it does not count
 const TOUCH = matchMedia('(pointer: coarse)').matches;      // a phone or tablet: no arrow keys for the power
-const setTarget = w => { st.target = Math.min(900, Math.max(0, w)); $('pwr').value = st.target; $('pwrval').textContent = $('pwrval2').textContent = Math.round(st.target) + ' W'; };
+const applyPower = w => { st.target = Math.min(900, Math.max(0, w)); $('pwr').value = st.target; $('pwrval').textContent = $('pwrval2').textContent = Math.round(st.target) + ' W'; };
+const setTarget = w => { if (!bike.dev && !(wo.on && wo.had)) applyPower(w); };   // manual controls must not override a silent trainer
 addEventListener('keydown', e => {
   if (e.key === 'ArrowUp') setTarget(st.target + 10);
   if (e.key === 'ArrowDown') setTarget(st.target - 10);
@@ -3722,7 +3724,7 @@ function crankCadence(d) {
   return c.rpm;
 }
 const setCad = c => { if (c === null) return; bike.cad = c; bike.cadAt = performance.now(); };
-const cadNow = () => bike.dev && bike.cadAt && performance.now() - bike.cadAt < 5000 ? bike.cad : null;      // null: this trainer does not say
+const cadNow = () => st.trainer && bike.cadAt && performance.now() - bike.cadAt < 5000 ? bike.cad : null;      // null: this trainer does not say
 // Tacx FE-C over Bluetooth: ANT+ messages carried by a service of Tacx's own. FEC_SAY is what the trainer tells us, FEC_ASK where we write.
 const FEC = '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e', FEC_SAY = '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e', FEC_ASK = '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
 const WAHOO = 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b';      // Wahoo's control characteristic, inside the Cycling Power service
@@ -3733,7 +3735,22 @@ const fecPower = d => { if (!fecPage(d)) return null; const w = d.getUint8(9) | 
 const OP_CONTROL = 0x00, OP_SIM = 0x11, OP_REPLY = 0x80, OP_OK = 0x01;
 const OP_POWER = 0x05, OP_START = 0x07, FTMS_FEATURE = 0x2ACC;      // hold this many watts (ERG mode); begin; and what the trainer says it can do
 const wo = { on: false, w: null, t: 0, bias: 1, give: 1, log: [] };      // the workout being ridden, see 'workouts' further down
-const bike = { dev: null, known: null, point: null, ctl: null, erg: false, mode: 'sim', watts: -1, refused: 0, crank: null, busy: false, sent: 0, at: 0, fails: 0, timer: 0, tries: 0 };
+const bike = { dev: null, known: null, link: null, since: 0, heard: 0, stale: false, point: null, ctl: null, erg: false, mode: 'sim', watts: -1, refused: 0, crank: null, busy: false, sent: 0, at: 0, fails: 0, timer: 0, tries: 0 };
+const POWER_TIMEOUT = 5000;
+const trainerWarning = () => !bike.stale ? '' : bike.dev ? 'No power data' : 'Bike disconnected';
+function coast() {
+  st.trainer = false; st.power = 0; applyPower(0);
+  bike.crank = null; bike.cadAt = 0;
+  if (wo.on) {
+    wo.had = wo.hold = true;
+    wo.give = wo.stall = wo.ready = 0; wo.eased = false;
+  }
+}
+// A working control point, heart strap or cadence stream is not proof of power.
+function checkPower(now) {
+  if (!bike.dev || bike.stale || now - (bike.heard || bike.since) < POWER_TIMEOUT) return;
+  bike.stale = true; coast(); btLabel();
+}
 // How much of the road's gradient the trainer is asked to feel. Half by default, like most indoor games,
 // so a 10 % climb pedals like 5 %; descents count half again. ?hills=100 gives the full gradient, ?hills=0 none.
 const HILLS_KEY = 'golden-hour-ride-hills';         // kept in this browser; ?hills= sets it for one visit
@@ -3793,10 +3810,12 @@ const lastTrainer = () => { try { return JSON.parse(localStorage.getItem(TRAINER
 const btLabel = () => {
   const last = lastTrainer();
   const known = bike.known || (last && navigator.bluetooth && navigator.bluetooth.getDevices);
-  $('dd-trainer').className = 'dd' + (bike.dev ? (bike.point ? ' ok' : ' warn') : '');
-  $('ds-trainer').textContent = bike.dev ? (bike.point ? 'Power and gradient' : 'Power only: no gears or hills') : 'Not connected';
-  $('bt').textContent = bike.dev ? (bike.point ? 'Change' : 'Retry') : known ? 'Reconnect' : 'Connect';
-  $('devlabel').textContent = bike.dev ? (bike.point ? 'Bike connected' : 'Bike: power only') : 'Connect bike';   // the chip asks first, then reports
+  const warning = trainerWarning();
+  $('devbtn').classList.toggle('lost', !!warning);
+  $('dd-trainer').className = 'dd' + (warning ? ' warn' : bike.dev ? (bike.point ? ' ok' : ' warn') : '');
+  $('ds-trainer').textContent = warning || (bike.dev ? (bike.point ? 'Power and gradient' : 'Power only: no gears or hills') : 'Not connected');
+  $('bt').textContent = bike.dev ? (bike.point && !warning ? 'Change' : 'Retry') : known ? 'Reconnect' : 'Connect';
+  $('devlabel').textContent = warning || (bike.dev ? (bike.point ? 'Bike connected' : 'Bike: power only') : 'Connect bike');
 };
 $('gless').addEventListener('click', () => setGear(GEAR - 1));
 $('gmore').addEventListener('click', () => setGear(GEAR + 1));
@@ -3832,21 +3851,40 @@ const powerParams = w => { const d = new DataView(new ArrayBuffer(3)); d.setUint
 // About once a second, or sooner when the gradient has moved by more than 0.5 %. In a workout the trainer is told a number of watts
 // instead, whenever that number changes (and every ten seconds in any case, in case one went astray).
 async function sendGrade() {
-  const now = performance.now(), wait = now - bike.at, hold = ergWatts(); if (!bike.point || bike.busy || wait < 250) return;
+  const now = performance.now(), wait = now - bike.at;
+  checkPower(now);   // animation frames may be suspended in a background tab
+  if (!bike.point || bike.busy || wait < 250) return;
+  let hold = ergWatts();
   const hill = GAME ? 0 : Math.max(-20, Math.min(20, grade)) * (grade > 0 ? HILLS : HILLS * 0.5);      // the game is for small legs: no hills to push against
   const g = Math.max(-20, Math.min(20, hill + (GEAR - GEAR_MID) * GEAR_STEP));
   if (hold !== null ? bike.mode === 'erg' && hold === bike.watts && wait < 10000 : bike.mode === 'sim' && wait < 1000 && Math.abs(g - bike.sent) <= 0.5) return;
   bike.busy = true; bike.at = now;
-  const point = bike.point;
+  const ctl = bike.ctl;
   try {
-    if (hold !== null) { if (bike.mode !== 'erg') await bike.ctl.start(); await bike.ctl.power(hold); bike.watts = hold; bike.mode = 'erg'; }
-    else { if (bike.mode !== 'sim') await bike.ctl.road(); await bike.ctl.grade(g); bike.sent = g; bike.mode = 'sim'; }
+    if (hold !== null) {
+      if (bike.mode !== 'erg') {
+        await ctl.start();
+        if (bike.ctl !== ctl) return;
+        hold = ergWatts();   // the workout may have paused while waiting for the reply
+        if (hold === null) return;
+      }
+      await ctl.power(hold);
+      if (bike.ctl !== ctl) return;
+      bike.watts = hold; bike.mode = 'erg';
+    } else {
+      if (bike.mode !== 'sim') await ctl.road();
+      if (bike.ctl !== ctl) return;
+      await ctl.grade(g);
+      if (bike.ctl !== ctl) return;
+      bike.sent = g; bike.mode = 'sim';
+    }
     bike.fails = 0;
   } catch (err) {
     // three misses in a row: give up on control and carry on with power only
-    if (bike.point === point && ++bike.fails >= 3) { bike.point = null; clearInterval(bike.timer); btLabel(); }
+    if (bike.ctl === ctl && ++bike.fails >= 3) { bike.point = null; clearInterval(bike.timer); btLabel(); }
+  } finally {
+    if (bike.ctl === ctl) bike.busy = false;
   }
-  bike.busy = false;
 }
 
 // Each way of controlling a trainer gives back the same few things: point (where it is written), erg (can it hold a power?), grade(%) and
@@ -3854,7 +3892,7 @@ async function sendGrade() {
 const nothing = async () => {};
 const put = (ch, bytes) => ch.properties && !ch.properties.write && ch.properties.writeWithoutResponse ? ch.writeValueWithoutResponse(bytes) : ch.writeValueWithResponse(bytes);
 
-async function ftmsControl(server) {
+async function ftmsControl(server, signal) {
   const service = await server.getPrimaryService(FTMS), point = await service.getCharacteristic(FTMS_POINT);
   await point.startNotifications();
   // A trainer may refuse because it thinks an earlier visit still has control (FortiusANT does, if you come back within a second or so).
@@ -3863,7 +3901,7 @@ async function ftmsControl(server) {
   // can it hold a power? It says so in its list of features; if it keeps no list, try it and see
   let erg = true; try { const f = await (await service.getCharacteristic(FTMS_FEATURE)).readValue(); if (f.byteLength >= 8) erg = !!(f.getUint32(4, true) & 0x08); } catch {}
   point.addEventListener('characteristicvaluechanged', e => { const d = e.target.value; if (d.byteLength < 3 || d.getUint8(0) !== OP_REPLY || d.getUint8(1) !== OP_POWER) return;
-    if (d.getUint8(2) === OP_OK) bike.refused = 0; else if (++bike.refused >= 3 && bike.erg) { bike.erg = false; toast('This trainer will not hold a power. Ride to the target instead'); } });
+    if (d.getUint8(2) === OP_OK) bike.refused = 0; else if (++bike.refused >= 3 && bike.erg) { bike.erg = false; toast('This trainer will not hold a power. Ride to the target instead'); } }, { signal });
   return { point, erg, road: nothing, grade: g => point.writeValueWithResponse(simParams(g)), power: w => point.writeValueWithResponse(powerParams(w)),
     start: () => ftmsAsk(point, [OP_START]).catch(() => {}) };      // (some trainers want to be told to start before they will hold a power; the rest say no and carry on)
 }
@@ -3891,11 +3929,12 @@ async function wahooControl(server) {
   return { point, erg: true, road, start: nothing, grade: pct => say(0x46, ...u16(Math.round((pct / 100 + 1) * 32768))), power: w => say(0x42, ...u16(Math.max(0, Math.min(2000, w)))) };
 }
 
-async function takeControl(server) {
+async function takeControl(server, signal) {
   bike.point = bike.ctl = null; clearInterval(bike.timer);
   for (const way of [ftmsControl, fecControl, wahooControl]) {
-    let ctl; try { ctl = await way(server); } catch (err) { continue; }
-    if (!server.connected) return;
+    if (signal.aborted) return;
+    let ctl; try { ctl = await way(server, signal); } catch (err) { continue; }
+    if (signal.aborted || !server.connected) return;
     Object.assign(bike, { ctl, point: ctl.point, erg: ctl.erg, mode: 'sim', watts: -1, refused: 0, busy: false, sent: 0, at: 0, fails: 0 });
     bike.timer = setInterval(sendGrade, 250);
     return;
@@ -3904,7 +3943,6 @@ async function takeControl(server) {
 
 // give up on a slow Bluetooth step instead of hanging on it
 const within = (p, ms) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timed out')), ms); p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); }); });
-const watched = new WeakSet();
 
 // connect to one trainer and start reading its power (and sending gradient, if it allows)
 async function useTrainer(dev) {
@@ -3916,7 +3954,7 @@ async function useTrainer(dev) {
   let ch, read;
   try {
     ch = await (await server.getPrimaryService('cycling_power')).getCharacteristic('cycling_power_measurement');
-    read = d => { setCad(crankCadence(d)); return d.getInt16(2, true); };
+    read = d => { if (d.byteLength < 4) return null; setCad(crankCadence(d)); return d.getInt16(2, true); };
   } catch (err) {
     try { ch = await (await server.getPrimaryService(FTMS)).getCharacteristic(FTMS_BIKE); read = d => { setCad(bikeDataCadence(d)); return bikeDataPower(d); }; }
     catch (err2) {
@@ -3925,27 +3963,33 @@ async function useTrainer(dev) {
     }
   }
   await ch.startNotifications();
+  // A reconnect can reuse the same characteristics. Retire all listeners from
+  // the previous connection before accepting another power sample.
+  bike.link?.abort();
+  bike.link = new AbortController();
+  const { signal } = bike.link;
+  bike.dev = bike.known = dev; bike.tries = 0; bike.since = performance.now(); bike.heard = 0;
+  coast();   // never carry manual watts or the previous reading into a new connection
   ch.addEventListener('characteristicvaluechanged', e => {
-    const w = read(e.target.value); if (w === null) return;   // an Indoor Bike Data packet without power in it
-    st.trainer = true; bike.heard = performance.now(); setTarget(w);
-  });
-  if (!watched.has(dev)) {
-    watched.add(dev);
-    dev.addEventListener('gattserverdisconnected', () => {
-      st.trainer = false; clearInterval(bike.timer); bike.dev = bike.point = null; bike.cadAt = 0; btLabel();
-      rejoin(dev);
-    });
-  }
-  bike.crank = null; bike.cadAt = 0;
+    const w = read(e.target.value); if (w === null) return;
+    st.trainer = true; bike.heard = performance.now(); applyPower(w);   // zero watts is a reading too
+    if (bike.stale) { bike.stale = false; btLabel(); }
+  }, { signal });
+  dev.addEventListener('gattserverdisconnected', () => {
+    bike.link.abort(); clearInterval(bike.timer); bike.dev = bike.point = bike.ctl = null;
+    bike.stale = true; coast(); btLabel();
+    rejoin(dev);
+  }, { signal });
   // a trainer that leaves crank turns out of its power messages may still give cadence in its FTMS ones, or a Tacx in its FE-C ones
   for (const [service, name, cadence] of [[FTMS, FTMS_BIKE, bikeDataCadence], [FEC, FEC_SAY, fecCadence]]) try {
     const bd = await (await server.getPrimaryService(service)).getCharacteristic(name);
-    if (bd !== ch) { await bd.startNotifications(); bd.addEventListener('characteristicvaluechanged', e => { if (!bike.crank) setCad(cadence(e.target.value)); }); }
+    if (bd !== ch) { await bd.startNotifications(); bd.addEventListener('characteristicvaluechanged', e => { if (!bike.crank) setCad(cadence(e.target.value)); }, { signal }); }
   } catch {}
-  bike.dev = bike.known = dev; bike.tries = 0; bike.since = performance.now(); bike.heard = 0; $('bt').title = dev.name || '';
+  if (signal.aborted) return;
+  $('bt').title = dev.name || '';
   try { localStorage.setItem(TRAINER_KEY, JSON.stringify({ id: dev.id, name: dev.name || '' })); } catch {}
-  await takeControl(server);
-  if (dev.gatt.connected) btLabel();
+  await takeControl(server, signal);
+  if (!signal.aborted) btLabel();
 }
 
 // the trainer dropped out (out of range, asleep, a blip): try it again a few times before giving up
@@ -3971,6 +4015,7 @@ async function knownTrainers() {
 
 /* Heart rate: a strap, armband or watch that shares it over Bluetooth, remembered and gone back to like the trainer. */
 const HR_KEY = 'golden-hour-ride-strap', hrm = { dev: null, known: null, bpm: 0, at: 0, tries: 0 };
+const watched = new WeakSet();
 function hrLast() { try { return JSON.parse(localStorage.getItem(HR_KEY)) || null; } catch { return null; } }
 const hrNow = () => hrm.dev && performance.now() - hrm.at < 6000 ? hrm.bpm : 0;
 const hrLabel = t => { const last = hrLast(); $('dd-hr').className = 'dd' + (hrm.dev ? ' ok' : ''); $('ds-hr').textContent = t || (hrm.dev ? hrm.dev.name || 'Connected' : 'Not connected'); $('hrbt').textContent = hrm.dev ? 'Disconnect' : hrm.known || (last && navigator.bluetooth && navigator.bluetooth.getDevices) ? 'Reconnect' : 'Connect'; };
@@ -4210,7 +4255,7 @@ const FTP_KEY = 'golden-hour-ride-ftp', MINE_KEY = 'golden-hour-ride-workouts', 
 let FTP = 200, ftpKnown = false; try { const n = +localStorage.getItem(FTP_KEY); if (n >= 60 && n <= 600) { FTP = n; ftpKnown = true; } } catch {}
 const setFTP = n => { n = Math.round(n); if (!isFinite(n)) n = FTP; FTP = Math.max(60, Math.min(600, n)); ftpKnown = true; try { localStorage.setItem(FTP_KEY, FTP); } catch {} $('ftp').value = FTP; wkTip(); };
 const readMine = () => { try { const a = JSON.parse(localStorage.getItem(MINE_KEY)); return Array.isArray(a) ? a.filter(w => w && w.id && Array.isArray(w.steps)) : []; } catch { return []; } };
-const trainerLost = () => wo.had && !bike.dev;      // it was there when the workout began
+const trainerLost = () => (bike.dev || wo.had) && !st.trainer;   // reconnecting alone is not a power reading
 const pedalling = () => !trainerLost() && (!bike.dev || st.target > 15 || (cadNow() || 0) > 20);
 const workWant = () => { const p = wo.on && WK.where(wo.w, wo.t); return p && p.share !== null ? p.share * FTP * wo.bias : null; };       // what the workout asks for now, in watts; null when it asks for nothing
 const ergWatts = () => { if (!wo.on || !bike.erg || !bike.point) return null; const w = workWant(); if (w === null) return null; const soft = Math.min(w, FTP * 0.4); return Math.round(soft + (w - soft) * (st.stopped ? 0 : wo.give)); };
@@ -4225,10 +4270,11 @@ function workStart(w) {
   if (st.stopped) resumeRide();
   if (st.time < 300) { if (st.newRide) st.newRide(); st.dist = st.time = st.work = st.climb = 0; st.track = []; st.sampled = -1; stravaReset(); }      // hardly begun: the workout is the ride. Further in, it joins the ride you are on
   else for (const p of st.track) p[9] = -1;
-  Object.assign(wo, { w, had: !!bike.dev, t: 0, on: true, bias: 1, give: bike.dev && !pedalling() ? 0 : 1, hold: false, eased: false, paused: false, i: -1, log: [], lastLog: -1, stall: 0, idle: 0, ready: 0, beeped: 0, cue: 0, ftp: 0, at: performance.now(), say: '', sayTo: 0, trace: [] });
+  wo.had = !!bike.dev || bike.stale;
+  Object.assign(wo, { w, t: 0, on: true, bias: 1, give: pedalling() ? 1 : 0, hold: trainerLost(), eased: false, paused: false, i: -1, log: [], lastLog: -1, stall: 0, idle: 0, ready: 0, beeped: 0, cue: 0, ftp: 0, at: performance.now(), say: '', sayTo: 0, trace: [] });
   $('work').hidden = false; document.body.classList.add('work'); $('wo-use').hidden = true; $('wo-less').hidden = $('wo-more').hidden = $('wo-bias').hidden = $('wo-pause').hidden = $('wo-skip').hidden = false; $('wo-end').textContent = 'End workout'; $('wo-pause').textContent = 'Pause';
   setWorkouts(false); setMenu(false); setDevices(false); startAudio();
-  if (!bike.dev) workSay('No trainer connected: use ↑ and ↓ to ride to the target', 8); else if (!bike.point || !bike.erg) workSay('Your trainer cannot hold a power here. Ride to the target yourself', 8);
+  if (!wo.had) workSay('No trainer connected: use ↑ and ↓ to ride to the target', 8); else if (bike.dev && (!bike.point || !bike.erg)) workSay('Your trainer cannot hold a power here. Ride to the target yourself', 8);
   drawWork();
 }
 function workFinish(why) {
@@ -4283,7 +4329,7 @@ function drawWork() {
   const p = WK.where(wo.w, wo.t); if (!p) return; const want = workWant(), next = wo.w.steps[p.i + 1];
   $('wo-left').textContent = clockTime(Math.ceil(p.left)); $('wo-name').textContent = WK.stepName(p.step); $('wo-want').textContent = want === null ? 'Free' : Math.round(want); $('wo-bias').textContent = Math.round(wo.bias * 100) + ' %';
   $('wo-now').classList.toggle('off', want !== null && wo.t > 8 && p.into > 6 && !wo.hold && Math.abs(st.power - want) > Math.max(12, want * 0.08));
-  const note = wo.paused ? 'Paused' : trainerLost() ? 'Lost the trainer. The workout waits while it reconnects' : wo.hold ? (wo.t ? 'Waiting for you. Start pedalling to carry on' : 'Start pedalling when you are ready') : wo.eased ? 'Eased off. Spin your legs back up and it will come back' : now < wo.sayTo && wo.say ? wo.say : '';
+  const note = trainerLost() ? `Workout paused · ${trainerWarning() || 'Waiting for power'}` : wo.paused ? 'Paused' : wo.hold ? (wo.t ? 'Waiting for you. Start pedalling to carry on' : 'Start pedalling when you are ready') : wo.eased ? 'Eased off. Spin your legs back up and it will come back' : now < wo.sayTo && wo.say ? wo.say : '';
   line.className = note ? 'say' : ''; line.textContent = note || (next ? `Next: ${WK.stepName(next)}, ${wkWatts(next)}, ${spell(next.s)}` : 'Last one') + ` · ${clockTime(WK.length(wo.w) - wo.t)} to go`;
 }
 $('wo-less').addEventListener('click', () => nudge(-1)); $('wo-more').addEventListener('click', () => nudge(1)); $('wo-skip').addEventListener('click', workSkip);
@@ -5585,6 +5631,7 @@ function tick() {
   uTime.value += dt; if (snowStep) snowStep(uTime.value); if (santaStep) santaStep(uTime.value); if (starStep) starStep(uTime.value);
 
   // power -> speed: gravity, rolling resistance and air drag
+  if (bike.dev) checkPower(performance.now());
   st.power += (st.target - st.power) * Math.min(1, dt * 3);
   at(st.s, pose);
   const v = st.v;
@@ -5696,9 +5743,7 @@ function tick() {
     $('pwrrow').hidden = !!bike.dev || !TOUCH;              // the power slider only with no trainer to read and no keys to press;
     $('pwrkeys').hidden = !!bike.dev || TOUCH;              // with a mouse and keys, plus and minus buttons instead;
     $('connrow').hidden = !!bike.dev;                       // and until a bike is connected, the way to connect one
-    // say when the watts are not the rider's: no trainer at all, or one that has sent no power yet
-    const mute = bike.dev && !bike.heard && performance.now() - bike.since > 5000;
-    const pl = !bike.dev ? 'no trainer' : mute ? 'no reading' : '';
+    const pl = trainerWarning() || (!bike.dev ? 'no trainer' : '');
     if ($('h-pwn').textContent !== pl) { $('h-pwn').textContent = pl; $('h-pwn').hidden = !pl; $('h-power').classList.toggle('idle', !!pl); }
     // the numbers never sit over the handlebars: they take only the gap to the left-hand hood, in one row. When the row is too long for
     // the gap it is drawn smaller, down to six tenths; only on a screen too small even for that does it split, into even rows of lined-up columns
