@@ -8,10 +8,11 @@ It is built on [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-r
 
 ## The route
 
-- One lap is 49.6 km with 645 m of climbing. The steepest slope is about 12 %.
-- It starts and finishes in Bruhagen, heading along Kvernesveien toward Kvernes.
+- One lap is 49.6 km with 645 m of climbing. The steepest slope is about 12 % clockwise and 8 % anticlockwise.
+- It starts and finishes in Bruhagen. Choose the direction on the start screen: **Kvernes first** (clockwise, along Kvernesveien) or **Kårvåg first** (anticlockwise). Reload the page to choose again. Each direction has its own ghost and best lap.
+- To skip the question, add `?dir=kvernes` or `?dir=karvag` to the address.
 - The road follows a real GPS recording. Terrain, roads, buildings and place names come from survey and map data; the scenery is stylised.
-- Yellow signs show the distance in kilometres to two villages ahead along the loop. Look for grazing sheep in the fields and cloud shadows passing over the hills.
+- Yellow signs show the distance in kilometres to two villages ahead along the loop, whichever way you ride. Look for grazing sheep in the fields and cloud shadows passing over the hills.
 
 ## Ride it on your computer
 
@@ -92,7 +93,7 @@ The original site's phone gear shifter, Ride together and one-press Send to Stra
 
 To try it without a bike, open http://localhost:8791/?trainer=pretend. Add `&kind=fortius`, `&kind=fec`, `&kind=wahoo` or `&kind=power` for the other kinds of trainer. This works from the repository, not from the built `site/`.
 
-Run `npm ci` and `npm run test:trainer` to check power loss and recovery with simulated trainers. The tests use Python 3 and Chromium (set `CHROMIUM` if it is not at `/usr/bin/chromium`). To try a dropout by hand, set `pretend.dropPower = true` in the browser console, then set it back to `false`.
+Run `npm ci` and `npm run test:trainer` to check power loss and recovery with simulated trainers. `npm run test:direction` checks the two directions. The tests use Python 3 and Chromium (set `CHROMIUM` if it is not at `/usr/bin/chromium`). To try a dropout by hand, set `pretend.dropPower = true` in the browser console, then set it back to `false`.
 
 ## Credits and licence
 
