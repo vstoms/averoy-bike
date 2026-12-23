@@ -104,8 +104,14 @@ export function foliage(rand,clock) {
           crown=position.y;
           lie=${turf?'normalMatrix*normalize(cross(instanceMatrix[2].xyz,instanceMatrix[0].xyz))':'mat3(viewMatrix)*vec3(0.,1.,0.)'};
           vec3 root=instanceMatrix[3].xyz;
-          float gust=sin(clock*1.6+root.x*.21+root.z*.17)+.5*sin(clock*3.7+root.x*.9);
-          transformed.x+=gust*position.y*position.y*${turf?'.014':'.006'};
+          // A front travels west across the field. Project it back through each
+          // clump's yaw and scale, otherwise neighbours sway in random directions.
+          vec2 wind=vec2(-.94,-.34);
+          float front=clock*1.18-dot(root.xz,wind)*.17;
+          float gust=.62+.43*sin(front)+.19*sin(2.7*front+root.z*.12);
+          vec2 bend=wind*gust*crown*crown*instanceMatrix[1].y*${turf?'.145':'.019'};
+          vec2 u=instanceMatrix[0].xz, v=instanceMatrix[2].xz;
+          transformed.xz+=vec2(dot(bend,u)/dot(u,u),dot(bend,v)/dot(v,v));
           ${turf?'transformed.y*=1.-smoothstep(72.,108.,distance(root,cameraPosition));':''}
         `);
         shader.fragmentShader='uniform float foliageEdge; varying float crown; varying vec3 lie;\n'+shader.fragmentShader.replace('#include <normal_fragment_begin>',`

@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { village } from './buildings.js';
 import { foliage } from './foliage.js';
 import { props } from './props.js';
+import { autumnAir } from './autumn-air.js';
 
 export function roadside(kit, land, rand, noise) {
   const clock={value:0}; kit.onFrame((state,dt)=>{clock.value+=dt;});
+  const air=autumnAir(kit,clock);
   const {scene,road}=kit, {floor,cover,nearby}=land;
   const box=new THREE.BoxGeometry(), stone=new THREE.DodecahedronGeometry(1), spire=new THREE.ConeGeometry(1,1,8);
   const mat=new THREE.MeshLambertMaterial({flatShading:true});
@@ -15,6 +17,7 @@ export function roadside(kit, land, rand, noise) {
   let blocked=()=>false;
   function add(shape,x,y,z,w,h,d,color,yaw=0,tilt=0,range=1450,slope=null) {
     if(wild.has(shape) && blocked(x,z)) return;
+    if(shape===birchNear && h>4) air.birch(x,y,z,w,h);
     const size=range<160?64:512, id=[Math.floor(x/size),Math.floor(z/size),shape.id,range].join(':');
     let batch=groups.get(id);
     if(!batch) groups.set(id,batch={shape,range,matrices:[],colors:[]});
@@ -33,7 +36,7 @@ export function roadside(kit, land, rand, noise) {
     const plotsHere=plots.get(cell(x,z));
     return land.onWay(x,z) || (plotsHere && plotsHere.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.r)**2));
   }
-  village(scene,land,add,box,spire,pick,plots,cell);
+  village(scene,land,add,box,spire,pick,plots,cell,air.chimney);
   const extras=props(kit,land,add,occupied,materials);
   blocked=extras.blocked;
 

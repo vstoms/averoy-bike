@@ -69,7 +69,7 @@ function cladding() {
   return material;
 }
 
-export function village(scene, land, add, box, spire, pick, plots, cell) {
+export function village(scene, land, add, box, spire, pick, plots, cell, chimney) {
   const districts=new Map(), tint=new THREE.Color();
   const paint=['#a43929','#b34330','#f6f2e4','#f1eee1','#d79b44','#d2d8cb','#647888'];
   const lamp=new THREE.Color(3.4,1.75,.62);   // brighter than white: a lit room at dusk
@@ -143,6 +143,7 @@ export function village(scene, land, add, box, spire, pick, plots, cell) {
         if(!points.length || !inside(points,cx,cz)) continue;
         add(box,cx,peak+.25,cz,.72,1.5,.58,quirk(5)<.5?'#8a5a48':'#b9b2a4',yaw);
         add(box,cx,peak+1.03,cz,.86,.1,.72,'#4c4d4d',yaw);
+        if(i===0 && quirk(7)<.32) chimney(cx,peak+1.08,cz);
       }
     }
     for(let i=0;i<points.length;i++) {
