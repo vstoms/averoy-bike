@@ -46,13 +46,21 @@ function repeating(pixels,n,format) {
   return map;
 }
 
+ // The sky, its reflection and the shade on the ground drift together.
+const cloudGLSL=`
+  uniform sampler2D clouds;
+  uniform float clock;
+  vec2 wind(){ return clock*vec2(.00043,.00008); }
+  vec2 cloudUV(vec3 d){ return d.xz*vec2(.093,.23)/(max(d.y,0.)+.12)+wind(); }`;
+
 // One water for the fjord and the lakes. The uniforms are filled in by goldenHour.
 export const waterUniforms={clouds:{value:null},ripples:{value:null},clock:{value:0},sun:{value:null},haze:{value:null}};
 export const waterGLSL=`
-  uniform sampler2D clouds,ripples; uniform float clock; uniform vec3 sun,haze;
+  ${cloudGLSL}
+  uniform sampler2D ripples; uniform vec3 sun,haze;
   vec3 heavens(vec3 d){
     vec3 blue=mix(haze,vec3(.082,.165,.38),1.-exp(-d.y*3.7));
-    vec2 uv=d.xz*vec2(.093,.23)/(d.y+.12)+clock*vec2(.00043,.00008);
+    vec2 uv=cloudUV(d);
     float cloud=smoothstep(.43,.78,texture2D(clouds,uv).r)*smoothstep(.025,.24,d.y);
     float a=max(dot(d,sun),0.);
     return mix(blue,mix(vec3(.62,.46,.42),vec3(1.5,.98,.62),a*a),cloud*.5)+vec3(1.,.57,.26)*.5*pow(a,7.);
@@ -82,17 +90,15 @@ export function goldenHour(kit, sun, ridge) {
     vertexShader:`varying vec3 dir;
       void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 dir; uniform vec3 sun,haze;
-      uniform sampler2D clouds;
-      uniform float clock;
+      ${cloudGLSL}
       void main(){
         vec3 d=normalize(dir);
         float h=max(d.y,0.), a=max(dot(d,sun),0.);
         vec3 blue=mix(haze,vec3(.045,.152,.34),1.-exp(-h*4.8));
-        vec2 wind=vec2(clock*.00043,clock*.00008);
-        vec2 uv=d.xz*vec2(.093,.23)/(h+.12)+wind;
+        vec2 uv=cloudUV(d);
         float curl=texture2D(clouds,uv*.62).r;
         float wisps=texture2D(clouds,uv+vec2(.06,.14)*curl).r;
-        float veil=texture2D(clouds,uv*2.6+wind).r;
+        float veil=texture2D(clouds,uv*2.6+wind()).r;
         float cloud=smoothstep(.46,.82,wisps*.78+veil*.22)*smoothstep(.025,.24,h);
         vec3 tint=mix(vec3(.86,.61,.55),vec3(1.92,1.21,.73),a*a);
         float rim=wisps-texture2D(clouds,uv+vec2(.06,.14)*curl+sun.xz*.012).r;
@@ -173,12 +179,13 @@ export function goldenHour(kit, sun, ridge) {
   })));
   const finish=new THREE.ShaderMaterial({
     uniforms:{...shared,picture:{value:frame.texture},air:{value:mist.texture},threshold:{value:hdr?3.5:.89},
-      ridge:{value:ridge},world:{value:camera.matrixWorld},lensInverse:{value:camera.projectionMatrixInverse}},
+      clouds,clock,sun:{value:sun},ridge:{value:ridge},world:{value:camera.matrixWorld},lensInverse:{value:camera.projectionMatrixInverse}},
     depthTest:false,depthWrite:false,
     vertexShader,
     fragmentShader:`varying vec2 v; uniform sampler2D picture,air; uniform vec2 size; uniform vec3 source; uniform float threshold;
       uniform mat4 world,lensInverse;
-      uniform sampler2D ridge;
+      uniform sampler2D ridge; uniform vec3 sun;
+      ${cloudGLSL}
       ${depthGL}
       void main(){
         vec3 col=texture2D(picture,v).rgb;
@@ -188,7 +195,13 @@ export function goldenHour(kit, sun, ridge) {
           vec3 ray=(lensInverse*vec4(v*2.-1.,-1.,1.)).xyz;
           vec3 point=(world*vec4(ray*(-dist/ray.z),1.)).xyz;
           float crest=texture2D(ridge,(point.xz/16.+vec2(960.5,720.5))/vec2(1920.,1440.)).r*1020.;
-          float shade=smoothstep(8.,32.,crest-point.y)*(1.-smoothstep(750.,2850.,dist));
+          // Project along the low sun onto a 600 m cloud deck. Soft mip levels
+          // keep the shadows broad and avoid sampling across depth edges.
+          vec2 offset=(point.xz*sun.y-point.y*sun.xz)/600.;
+          vec2 uv=cloudUV(sun+vec3(offset.x,0.,offset.y));
+          float field=textureLod(clouds,uv,3.).r*.4+textureLod(clouds,uv*2.6+wind(),2.5).r*.6;
+          float cloud=.66*smoothstep(.46,.68,field);
+          float shade=max(cloud,smoothstep(8.,32.,crest-point.y))*(1.-smoothstep(750.,2850.,dist));
           col*=mix(vec3(1.),vec3(.54,.64,.81),shade);
         }
         col*=1.-.54*atmosphere.r;

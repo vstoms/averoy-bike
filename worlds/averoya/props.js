@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {speeds, places, stops, power} from './details.js';
 import {houses} from './houses.js';
+import {sheep} from './sheep.js';
 
 // Speed limits, place names, bus stops and the 22/66 kV lines are where OpenStreetMap
 // has them. Village cables, bales, jetties and boats are invented to suit the setting.
@@ -32,7 +33,7 @@ function hullShape() {
   shape.computeVertexNormals(); return shape;
 }
 
-// All sign faces share one canvas: symbols in 128 px squares, names in 256 x 64 strips.
+// One atlas: symbols at the top, blue place names in the middle, yellow distance boards below.
 function signFaces() {
   const canvas=document.createElement('canvas'); canvas.width=canvas.height=1024;
   const g=canvas.getContext('2d'), faces=new Map();
@@ -71,8 +72,26 @@ function signFaces() {
     g.fillStyle='#f6f5ee'; g.font='600 38px sans-serif'; g.fillText(name,x+128,y+34,226);
     faces.set(name,[x+1,y+1,254,62]);
   });
+  let boards=0;
+  function distanceBoard(s,destinations,length) {
+    const x=boards%3*336,y=640+Math.floor(boards/3)*96, face=`distance${boards++}`;
+    g.save(); g.translate(x,y);
+    g.strokeStyle=g.fillStyle='#ffca24';
+    g.beginPath(); g.roundRect(4,4,328,88,7); g.lineWidth=5; g.fill(); g.stroke();
+    g.strokeStyle=g.fillStyle='#171813'; g.lineWidth=3; g.stroke();
+    g.beginPath(); g.moveTo(31,19); g.lineTo(48,41); g.lineTo(36,37);
+    g.lineTo(36,76); g.lineTo(26,76); g.lineTo(26,37); g.lineTo(14,41); g.fill();
+    g.font='bold 35px sans-serif';
+    destinations.forEach(({name,at},i)=>{
+      const km=Math.round(((at-s+length)%length)/1000);
+      g.textAlign='left'; g.fillText(name,60,30+i*38,198);
+      g.textAlign='right'; g.fillText(km,314,30+i*38);
+    });
+    g.restore(); faces.set(face,[x+1,y+1,334,94]);
+    return face;
+  }
   const map=new THREE.CanvasTexture(canvas); map.colorSpace=THREE.SRGBColorSpace; map.anisotropy=8;
-  return {map,faces};
+  return {map,faces,distanceBoard};
 }
 
 export function props(kit,land,add,occupied,materials) {
@@ -159,7 +178,7 @@ export function props(kit,land,add,occupied,materials) {
   }
 
   /* ---------- signs ---------- */
-  const {map,faces}=signFaces(), xyz=[],uv=[],index=[];
+  const {map,faces,distanceBoard}=signFaces(), xyz=[],uv=[],index=[];
   function panel(c,rx,rz,w,h,face) {
     const [u,v,a,b]=faces.get(face), j=xyz.length/3;
     for(const [i,k] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
@@ -170,12 +189,17 @@ export function props(kit,land,add,occupied,materials) {
   }
   // way 1 faces the rider from the right-hand verge; way -1 faces oncoming traffic from the left.
   function sign(s,face,w,h,way=1,up=2.25) {
-    for(const shift of [0,-9,9,-18,18]) {
+    const board=Array.isArray(face);
+    for(const shift of board?[0,-9,9,-18,18,-36,36,-54,54,-72,72]:[0,-9,9,-18,18]) {
       const q=road.at(s+shift*way), off=5.75+w/2, x=q.p.x+q.r.x*way*off,z=q.p.z+q.r.z*way*off;
       if(land.onWay(x,z) || occupied(x,z,.4) || blocked(x,z) || road.near(x,z).d<off-.4) continue;
       const len=Math.hypot(q.t.x,q.t.z), tx=q.t.x/len*way,tz=q.t.z/len*way, rx=q.r.x*way,rz=q.r.z*way;
       const y=floor(x,z), c=[x,q.p.y+up,z];
       const front=[c[0]-tx*.06,c[1],c[2]-tz*.06];
+      if(board) {
+        if(occupied(x-rx*w/2,z-rz*w/2,.5) || occupied(x+rx*w/2,z+rz*w/2,.5)) continue;
+        face=distanceBoard(s+shift*way,face,road.length);
+      }
       panel(front,rx,rz,w,h,face);
       if(!face.startsWith('speed') && !face.startsWith('bend')) panel([c[0]-tx*.03,c[1],c[2]-tz*.03],-rx,-rz,w,h,'back');
       else add(face.startsWith('speed')?disc:tri,c[0]-tx*.03,c[1]-(face.startsWith('bend')?h*.08:0),c[2]-tz*.03,w*.94,h*.94,.02,'#8b908f',Math.atan2(tx,tz),0,300);
@@ -191,8 +215,11 @@ export function props(kit,land,add,occupied,materials) {
     sign(i?s:s+45,`speed${v}`,.78,.78,1);
     sign(i?s:s+45,`speed${speeds[(i+speeds.length-1)%speeds.length][2]}`,.78,.78,-1);
   });
+  const hubs=['Leitet','Kvernes','Rokset','Mork','Kornstad','Tøvika','Kårvåg','Hoset','Vebenstad','Bruhagen'];
+  const destinations=[];
   for(const [x,z,name] of places) {
     const s=road.near(x,z).s; sign(s-140,name,2.2,.55,1,2.1); sign(s+140,name,2.2,.55,-1,2.1);
+    if(hubs.includes(name)) destinations.push({name,at:s});
   }
   for(const [x,z] of stops) { const n=road.near(x,z); sign(n.s,'bus',.62,.62,n.side,2.35); }
   // Warn of bends that turn more than 50 degrees within 80 m.
@@ -201,6 +228,12 @@ export function props(kit,land,add,occupied,materials) {
     const bend=turn(s); if(Math.abs(bend)<.87 || s<quiet) continue;
     sign(s-110,`bend${Math.sign(bend)}`,.95,.95,1); quiet=s+420;
   }
+  // Leaving each village, count forward around the lap, including the turn through Bruhagen.
+  destinations.sort((a,b)=>a.at-b.at);
+  const n=destinations.length;
+  destinations.forEach(({at},i)=>{
+    sign(at+260,[destinations[(i+1)%n],destinations[(i+2)%n]],4.05,1.14,1,2.3);
+  });
   const signs=new THREE.BufferGeometry();
   signs.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
   signs.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
@@ -224,6 +257,8 @@ export function props(kit,land,add,occupied,materials) {
     }
     if(row) keep(cx,cz,count*.8);
   }
+
+  sheep(kit,land,{occupied,blocked,keep,settled});
 
   /* ---------- a jetty and often a boat by each boathouse near the road ---------- */
   const built=[];
