@@ -6,6 +6,7 @@
 //
 // open() loads the world and its route. build() is called once the ride has made its road; step() and render() run each frame.
 import * as THREE from 'three';
+import { fjordLife } from './fjord-life.js';
 
 const SOUNDS = { birds: ['birds', 0.5], pines: ['pines', 0.35], sea: ['sea', 1], winter: ['season-winter', 0.3], none: null };
 
@@ -90,7 +91,7 @@ export async function open(folder, { scene: rideScene, camera: rideCamera, rende
       onFrame: fn => { each.push(fn); }, setRender: fn => { draw = fn; },
       light: look => { me.look = look; onLook(look); }
     };
-    try { await world.default(me.kit); me.built = true; } catch (e) { onError(e); }
+    try { await world.default(me.kit); fjordLife(me.kit); me.built = true; } catch (e) { onError(e); }
     me.busy = false;
   };
 

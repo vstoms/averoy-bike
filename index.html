@@ -4686,7 +4686,7 @@ addEventListener('pointerdown', startAudio); addEventListener('keydown', startAu
 
 /* ---------- ride ---------- */
 const QS = new URLSearchParams(location.search), STILL = QS.has('still'), PH = { h: +QS.get('camh') || 1.52, look: QS.has('looky') ? +QS.get('looky') : 0.3, fov: +QS.get('fov') || 0 };      // photo mode: where the still camera stands and looks
-const MASS = 80, LANE = STILL || COAST ? 0 : GRAVEL ? -0.85 : -1.75, clock = new THREE.Clock();      // on the coast you have the road to yourself, so you ride the crown of it; on the gravel track you take the left-hand rut
+const MASS = 80, LANE = STILL || COAST ? 0 : AVEROYA ? 1.75 : GRAVEL ? -0.85 : -1.75, clock = new THREE.Clock();      // on the coast you have the road to yourself, so you ride the crown of it; on the gravel track you take the left-hand rut
 const pose = mkPose(), ahead = mkPose(), probe = mkPose(), look = new V3(), sunNdc = new V3(), fwd = new V3();
 
 /* ---------- pacer: a computer rider who holds a steady power on the same road ----------
@@ -4850,6 +4850,31 @@ function buildRider(who, ghost) {
   who.pedal();
 }
 buildRider(pacer, false);
+
+// Local cyclists ride the loop in reverse. Keep only two jersey variants in memory;
+// the spacing means at most one is ever within sight, even across the lap seam.
+const locals = STILL || !AVEROYA ? [] : [[0.09, 0.61, 0.65], [0.86, 0.2, 0.16]].map(jersey => {
+  const rider = { jersey, rig: new THREE.Group(), legs: [], pose: mkPose() };
+  buildRider(rider, false);
+  return rider;
+});
+const localStarts = [310, 2730, 6840, 8920, 13600, 16500, 18600, 22300, 25700, 30100, 32300, 36600, 39900, 42400, 46700];
+const localAim = new V3();
+function stepLocals(dt) {
+  if (!locals.length) return;
+  for (const rider of locals) rider.rig.visible = false;
+  const speed = 7.6, distance = speed * st.time;
+  for (let i = 0; i < localStarts.length; i++) {
+    const s = localStarts[i] - distance;
+    if (Math.abs(THREE.MathUtils.euclideanModulo(s - st.s + LEN / 2, LEN) - LEN / 2) > 450) continue;
+    const rider = locals[i % locals.length], p = at(s, rider.pose);
+    rider.rig.visible = true;
+    rider.rig.position.copy(p.p).addScaledVector(p.r, -LANE);
+    rider.rig.lookAt(localAim.copy(rider.rig.position).sub(p.t));
+    rider.crank = st.time * Math.PI * 2 * (78 + i % 9) / 60;
+    rider.pedal(); rider.roll(st.stopped ? 0 : dt, speed);
+  }
+}
 const gapText = () => {                                    // seconds between you: minus when they are ahead, plus when you are
   const t = Math.round(Math.abs(pacer.secs)); if (!t) return '0 s';
   return (pacer.secs > 0 ? '−' : '+') + (t < 100 ? t + ' s' : Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'));
@@ -4893,7 +4918,7 @@ function stepPacer(dt) {
     pacer.crank += dt * Math.PI * 2 * 85 / 60; pacer.pedal(); pacer.roll(dt, pacer.v);
   }
   at(st.s + pacer.gap, pp);
-  pacer.rig.position.copy(pp.p).addScaledVector(pp.r, LANE + (GRAVEL ? 1.7 : 0.9));   // a little nearer the middle of the road than you, so you can ride past
+  pacer.rig.position.copy(pp.p).addScaledVector(pp.r, LANE + (AVEROYA ? -0.9 : GRAVEL ? 1.7 : 0.9));   // a little nearer the middle of the road than you, so you can ride past
   tagAt.copy(pacer.rig.position).add(pp.t); pacer.rig.lookAt(tagAt);
 }
 
@@ -4965,7 +4990,7 @@ function stepGhost(dt) {
   ghost.secs = ghost.gap > 0 ? ghost.gap / Math.max(st.v, 1.5) : ghost.gap / Math.max(gv, 1.5);
   if (!st.stopped && gv > 0.3) { ghost.crank += dt * Math.PI * 2 * 85 / 60; ghost.pedal(); ghost.roll(dt, gv); }
   const pp = at(st.s + ghost.gap, ghost.pose);
-  ghost.rig.position.copy(pp.p).addScaledVector(pp.r, LANE + (GRAVEL ? (pacer.on ? 0.85 : 1.7) : pacer.on ? 1.6 : 0.9));   // the pacer's line, or beside it when both ride
+  ghost.rig.position.copy(pp.p).addScaledVector(pp.r, LANE + (AVEROYA ? -1 : 1) * (GRAVEL ? (pacer.on ? 0.85 : 1.7) : pacer.on ? 1.6 : 0.9));   // the pacer's line, or beside it when both ride
   tagAt.copy(ghost.rig.position).add(pp.t); ghost.rig.lookAt(tagAt);
 }
 /* ---------- birds: a small flock wheeling over the road ahead, now and then a skein of geese crossing the sky far off,
@@ -5545,7 +5570,12 @@ const physics = (v, climb, dt) => {
 };
 
 /* ---------- ride together: friends on the same road, by a private link (together.js) ---------- */
-if (AVEROYA) { passW.build(P, LEN, LANE); st.world = passW; }      // the road is made: build the world along it (st.world is for testing)
+if (AVEROYA) {
+  passW.build(P, LEN, LANE);
+  st.world = passW;
+  // Use the terrain depth buffer so riders disappear behind bends and crests.
+  for (const rider of locals) passW.kit.scene.add(rider.rig);
+}
 if (!GAME && !PORT && !AVEROYA && SCENERY === null && !STILL) st.group = createTogether({ st, at, mkPose, LEN, LANE, THREE, scene, camera, buildRider, toast, physics, merge: mergeGeometries, touch: TOUCH,
   lanes: GRAVEL ? [1.7, 0.85] : [0.9, 1.7], cad: cadNow, pacerGap: () => pacer.on ? pacer.gap : null, bike: () => bike.dev, devices: setDevices,
   closeAll: () => { setMenu(false); setDevices(false); setWorkouts(false); $('help').hidden = true; $('places').hidden = true; } });
@@ -5606,6 +5636,7 @@ function tick() {
   if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
   stepWorkout();
+  stepLocals(dt);
   stepPacer(dt);
   stepGhost(dt);
   if (st.group) st.group.step(dt);
