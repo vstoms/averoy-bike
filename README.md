@@ -22,7 +22,7 @@ cd averoy-bike
 python3 -m http.server 8791 --bind 127.0.0.1
 ```
 
-Open http://localhost:8791/ in Chrome or Edge. Other browsers cannot connect to Bluetooth trainers. You need internet access, because the 3D engine loads from a CDN.
+Open http://localhost:8791/ in Chrome or Edge. Other browsers cannot connect to Bluetooth trainers. The whole ride loads at the start and nothing more is needed on the way round. From a server (see [SELF-HOSTING.md](SELF-HOSTING.md)), the browser also keeps it, so after one visit it opens without internet.
 
 To put it on your own server, see [SELF-HOSTING.md](SELF-HOSTING.md). Bluetooth needs `https://` there.
 
@@ -88,6 +88,8 @@ The original site's phone gear shifter, Ride together and one-press Send to Stra
 | `worlds/averoya/` | The world. A copy: it is edited in a separate project and refreshed by the build |
 | `workouts.js` | Built-in workouts and workout file reading |
 | `tools/build-site.mjs` | Makes `site/`, ready to copy to a server |
+| `tools/offline-worker.js` | Keeps the built site on the rider's computer, for riding without internet |
+| `vendor/three/` | three.js 0.160.0, the parts the ride uses |
 | `tools/pretend-trainer.js` | A simulated trainer and heart rate strap |
 | `remote/`, `together.js`, `video/` | Kept from the original project |
 

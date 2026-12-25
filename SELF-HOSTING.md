@@ -31,9 +31,18 @@ ride.example.com {
 
 Ride in Chrome or Edge, which have Web Bluetooth.
 
+## Riding without internet
+
+Once a ride is on screen, the browser saves the whole ride on that computer, about 30 MB. A message says when it is done, and the start screen then says "Saved on this computer". After that the ride opens and runs with no connection, at the same address and in the same browser.
+
+- It needs `https://` or `localhost`, like the trainers.
+- Run `node tools/build-site.mjs` for every update and upload all of `site/`. `sw.js` lists each file with a hash of its contents, so do not change files on the server by hand, and turn off anything there that rewrites HTML or scripts: a file that does not match its hash stops the saving.
+- Riders with a saved copy get an update downloaded during their next ride, only the files that changed, and use it from the ride after.
+- `npm run test:offline` tests all this. The source folder on localhost has no `sw.js`, so nothing is kept there.
+
 ## What is different from golden-hour-ride.space.fast
 
-- three.js still loads from cdn.jsdelivr.net, so the rider's browser needs internet access.
+- three.js comes with the site, in `vendor/three`, instead of from a CDN.
 - The phone gear shifter, Ride together and Send to Strava need the author's server code (`remote/server/index.ts`, for Spacefast). They do not work on a static server.
 - The public repository does not have the "Your worlds… → Open a world folder" menu. `kit-host.js` replaces it for worlds stored with the site. It has no sandbox: only use it for worlds you trust.
 - Laps, best times, ghost and ride log are kept per web address, so they start empty on a new one.

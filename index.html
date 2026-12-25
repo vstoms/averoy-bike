@@ -21,6 +21,8 @@
   #loading small { font-size: 10px; letter-spacing: .18em; opacity: .55; margin-top: 26px; animation: loadpulse 2.6s ease-in-out infinite; }
   #way { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 14px; }
   #way[hidden] { display: none; }
+  #loading #offline { order: 3; font-size: 12px; opacity: .6; animation: none; }
+  #loading #offline[hidden] { display: none; }
   /* while it is asking: the question above the buttons, easy to read, and no progress line yet */
   #way:not([hidden]) { order: 1; margin-top: 0; }
   #way:not([hidden]) ~ #loadmsg { font-size: 12px; opacity: .9; animation: none; }
@@ -280,8 +282,8 @@
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/"
 } }
 </script>
   <meta property="og:image" content="https://raw.githubusercontent.com/vstoms/averoy-bike/main/assets/share.jpg">
@@ -452,7 +454,7 @@
   <div id="d-strava" hidden></div>
 </div>
 <div id="credit"></div>
-<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><div id="way" role="group" aria-labelledby="loadmsg" hidden><button data-way="kvernes">Kvernes first<small>Clockwise</small></button><button data-way="karvag">Kårvåg first<small>Anticlockwise</small></button></div><small id="loadmsg">Building the ride…</small><i id="loadbar"><b></b></i></div></div>
+<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><div id="way" role="group" aria-labelledby="loadmsg" hidden><button data-way="kvernes">Kvernes first<small>Clockwise</small></button><button data-way="karvag">Kårvåg first<small>Anticlockwise</small></button></div><small id="loadmsg">Building the ride…</small><small id="offline" hidden>Saved on this computer · works without internet</small><i id="loadbar"><b></b></i></div></div>
 <script>
 document.getElementById('loadmsg').textContent = 'Building Averøya…';
 </script>
@@ -777,6 +779,27 @@ const worldLook = l => {      // light the handlebars and other riders to match 
 const passW = await (await import('./kit-host.js')).open('worlds/averoya', { scene, camera, renderer, onLook: worldLook, onError: e => { console.error('world:', e); toast('Averøya: ' + (e && e.message || e)); } });
 if (PASS) addEventListener('resize', () => passW.resize());
 
+/* ---------- riding without internet ----------
+   The built site has a sw.js (tools/offline-worker.js) that keeps every file on this computer. It starts once the ride is on
+   screen, so it never slows the loading down. Run from the source folder there is no sw.js, and nothing is kept. */
+const OFFLINE = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+async function saveOffline() {
+  if (!OFFLINE || navigator.connection?.saveData) return;
+  try {
+    const first = !OFFLINE.controller, reg = await OFFLINE.register('sw.js', { updateViaCache: 'none' }), w = reg.installing;
+    if (first && 'bluetooth' in navigator) navigator.storage?.persist?.();      // ask Chrome and Edge not to clear it when the disk fills up
+    if (first && w) w.addEventListener('statechange', () => { if (w.state === 'activated') toast('Saved. You can now ride without internet', 5000); });
+  } catch (e) { console.info('Not kept for offline use:', e.message); }
+}
+async function newestVersion() {      // an update downloaded during the last ride: switch to it before this one starts
+  if (!OFFLINE?.controller) return;
+  $('offline').hidden = false;
+  const w = (await OFFLINE.getRegistration())?.waiting;
+  if (!w) return;
+  await new Promise(done => { OFFLINE.addEventListener('controllerchange', done, { once: true }); w.postMessage('activate'); setTimeout(done, 3000); });
+  location.reload(); await new Promise(() => {});
+}
+
 /* ---------- which way round ----------
    Asked on the loading screen, before the road is laid. ?dir=kvernes or ?dir=karvag answers it in the address; ?ride and the
    camera modes go the usual way. When the page reloads itself after losing the graphics, it carries on the way you were going. */
@@ -789,6 +812,7 @@ const REVERSE = await (async () => {
   if (ways.includes(q.get('dir'))) return q.get('dir') === 'karvag';
   if (keep) return last === 'karvag';
   if (['ride', 'scenery', 'still'].some(k => q.has(k))) return false;
+  await newestVersion();
   const box = $('way'), msg = $('loadmsg'), before = msg.textContent;
   msg.textContent = 'Which way round?'; box.hidden = false;
   box.querySelector(`[data-way="${last}"]`).focus();
@@ -3699,7 +3723,7 @@ const restartRide = () => {
 st.restart = restartRide;                                   // for testing
 // the menu: one button, the M key, and a click on the scenery closes it. The ride log shares its corner, so only one is open.
 let toastT = 0;
-const toast = t => { $('toast').textContent = t; $('toast').style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').style.opacity = 0; }, 1600); };
+const toast = (t, ms = 1600) => { $('toast').textContent = t; $('toast').style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').style.opacity = 0; }, ms); };
 st.toast = toast;
 const setDevices = open => {
   $('devices').hidden = !open; $('devbtn').classList.toggle('on', open); $('devbtn').setAttribute('aria-expanded', open);
@@ -5802,7 +5826,7 @@ function tick() {
   if (st0.seaN) st0.seaN.offset.set(uTime.value * 0.009, uTime.value * 0.016);      // the swell moves
   if (PASS) passW.render(); else composer.render();
   if (first && !(AVEROYA && passW.busy) && !$('loading').classList.contains('hint')) { $('loading').classList.add('hint'); $('loadmsg').textContent = 'Ready · click to ride'; }   // the world is built: say so, and that a click skips the wait
-  if (first && performance.now() >= (window.quoteUntil || 0) && !(AVEROYA && passW.busy)) { first = false; $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 900); }
+  if (first && performance.now() >= (window.quoteUntil || 0) && !(AVEROYA && passW.busy)) { first = false; $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 900); saveOffline(); }
   requestAnimationFrame(tick);
 }
 tick();

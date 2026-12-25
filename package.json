@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node tools/build-site.mjs dist",
     "test:trainer": "node --test tools/trainer.test.mjs",
-    "test:direction": "node --test tools/direction.test.mjs"
+    "test:direction": "node --test tools/direction.test.mjs",
+    "test:offline": "node --test tools/offline.test.mjs"
   },
   "dependencies": {
     "@spacefast/zero": "0.5.0",
