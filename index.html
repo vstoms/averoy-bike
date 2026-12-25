@@ -3689,7 +3689,8 @@ const sendToStrava = async () => {
     if (up.error) {
       const dup = /duplicate of.*?activities\/(\d+)/.exec(up.error);
       if (dup) { strava.sent = +dup[1]; stravaSay('This ride is already on Strava.', 'https://www.strava.com/activities/' + dup[1], true); return; }
-      throw new Error('Strava said: ' + String(up.error).replace(/<[^>]*>/g, ''));
+      // stravaSay renders the message with textContent, never as HTML.
+      throw new Error('Strava said: ' + String(up.error));
     }
     if (!up.activity_id) { strava.sent = 1; stravaSay('Sent. Strava is still reading it; it will be in your feed shortly.', 'https://www.strava.com/athlete/training', true); return; }
     strava.sent = up.activity_id;
