@@ -196,8 +196,8 @@
     try {
       const j = await (await fetch('/api/remote/file?code=' + code, { cache: 'no-store' })).json(); if (!j.file || file) return;
       const bin = Uint8Array.from(atob(j.file.data), c => c.charCodeAt(0));
-      const text = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-      file = new File([text], j.file.name, { type: 'application/vnd.garmin.tcx+xml' });
+      const bytes = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+      file = new File([bytes], j.file.name, { type: 'application/octet-stream' });
       $('su-file').textContent = 'Save or share the file'; $('su-note').textContent = j.file.name + ' is ready.';
       fetch('/api/remote/file', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, clear: true }) }).catch(() => {});   // nothing is left on the relay
     } catch (err) { asked = 0; $('su-file').textContent = 'Get the ride file on this phone'; $('su-note').textContent = 'Could not fetch the file. Try again.'; }

@@ -6,13 +6,15 @@
     "build": "node tools/build-site.mjs dist",
     "test:trainer": "node --test tools/trainer.test.mjs",
     "test:direction": "node --test tools/direction.test.mjs",
-    "test:offline": "node --test tools/offline.test.mjs"
+    "test:offline": "node --test tools/offline.test.mjs",
+    "test:fit": "node --test tools/fit.test.mjs"
   },
   "dependencies": {
     "@spacefast/zero": "0.19.0",
     "preact": "10.29.7"
   },
   "devDependencies": {
+    "@garmin/fitsdk": "^21.223.0",
     "playwright-core": "^1.66.1"
   }
 }

@@ -52,7 +52,7 @@
   const sendFile = async () => {
     const f = ride().rideFile && ride().rideFile(); if (!f) { fileAt = -1; return; }
     try {
-      const zipped = new Uint8Array(await new Response(new Blob([f.text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+      const zipped = new Uint8Array(await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
       let b64 = ''; for (let i = 0; i < zipped.length; i += 0x8000) b64 += String.fromCharCode.apply(null, zipped.subarray(i, i + 0x8000)); b64 = btoa(b64);
       const SIZE = 50000, of = Math.ceil(b64.length / SIZE); if (of > 40) throw new Error('too long');
       for (let part = 0; part < of; part++) {

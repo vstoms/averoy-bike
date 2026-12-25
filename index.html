@@ -450,7 +450,7 @@
   <div id="d-ghost" hidden></div>
   <div id="d-laps" hidden></div>
   <div class="acts"><button id="resume">Keep riding</button><button id="again">New ride</button></div>
-  <div class="acts" style="margin-top:8px"><button id="strava" hidden title="Sends this ride straight to your Strava. The first time, Strava asks you to sign in and allow it.">Send to Strava</button><button id="tcx" title="Saves a .tcx file of this ride, for Strava, Garmin Connect, TrainingPeaks and others.">Download ride file</button></div>
+  <div class="acts" style="margin-top:8px"><button id="strava" hidden title="Sends this ride straight to your Strava. The first time, Strava asks you to sign in and allow it.">Send to Strava</button><button id="download-ride" title="Saves a virtual cycling .fit file for Garmin Connect and Strava.">Download ride file</button></div>
   <div id="d-strava" hidden></div>
 </div>
 <div id="credit"></div>
@@ -497,6 +497,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as WK from './workouts.js?v=1';
+import { virtualRideFit } from './ride-fit.js';
 import { createTogether } from './together.js?v=2';
 
 const V3 = THREE.Vector3;
@@ -3551,7 +3552,7 @@ const stopRide = () => {
   st.stopped = true; setMenu(false); if (isClean()) setClean(false);
   $('d-km').textContent = (st.dist / 1000).toFixed(st.dist < 99950 ? 2 : 1); $('d-time').textContent = clockTime(st.time);
   $('d-pw').textContent = st.time > 1 ? Math.round(st.work / st.time) : 0; $('d-up').textContent = Math.round(st.climb);
-  $('tcx').hidden = st.track.length < 2; stravaShow();
+  $('download-ride').hidden = st.track.length < 2; stravaShow();
   { const hrs = st.track.map(p => p[7]).filter(Boolean), got = hrs.length > 10; $('d-hrc').hidden = $('d-topc').hidden = !got; if (got) { $('d-hr').textContent = Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length); $('d-top').textContent = hrs.reduce((a, b) => Math.max(a, b), 0); } } workDone();
   if (st.group) st.group.result();
   const verdict = st.pacerResult ? st.pacerResult() : ''; $('d-pacer').hidden = !verdict; $('d-pacer').textContent = verdict;
@@ -3563,8 +3564,7 @@ const stopRide = () => {
   $('done').hidden = false; $('resume').focus();
   if (st.saveRide) st.saveRide();
 };
-// The ride as a file Strava and others can read (TCX): a point a second with time, distance, height, speed and power.
-// A real course also gets its true position, so the ride draws on the map; the invented valley has none to give.
+// Real positions for the virtual ride's map.
 // British National Grid easting/northing -> WGS84 latitude/longitude (Ordnance Survey's formulas; good to a few metres)
 const bngToLatLon = (E, N) => {
   let a = 6377563.396, b = 6356256.909, e2 = 1 - b * b / (a * a);
@@ -3592,38 +3592,19 @@ const bngToLatLon = (E, N) => {
 // of 63°N 7.55°E, on the same scale as pipeline/game.py in the world's own project; the two must agree.
 const toLatLon = AVEROYA ? (x, z) => [63 - z / 110574, 7.55 + x / (111320 * Math.cos(63 * Math.PI / 180))]
   : real && real.origin ? (x, z) => bngToLatLon(real.origin[0] + x, real.origin[1] - z) : null;
-const rideFile = () => {
-  const iso = t => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), pts = st.track, t0 = pts[0][0];
-  const body = list => list.map(([t, x, y, z, d, v, w, hr, rpm]) => {
-    let pos = '';
-    if (toLatLon) { const [la, lo] = toLatLon(x, z); pos = `<Position><LatitudeDegrees>${la.toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${lo.toFixed(6)}</LongitudeDegrees></Position>`; }
-    return `<Trackpoint><Time>${iso(t)}</Time>${pos}<AltitudeMeters>${y.toFixed(1)}</AltitudeMeters><DistanceMeters>${d.toFixed(1)}</DistanceMeters>`
-      + (hr ? `<HeartRateBpm><Value>${hr}</Value></HeartRateBpm>` : '') + (rpm != null ? `<Cadence>${Math.min(254, Math.round(rpm))}</Cadence>` : '')
-      + `<Extensions><ns3:TPX><ns3:Speed>${v.toFixed(2)}</ns3:Speed><ns3:Watts>${Math.round(w)}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`;
-  }).join('\n');
-  // one lap for the whole ride, or, after a workout, a lap for each interval
-  const parts = []; for (const p of pts) { const last = parts.at(-1); if (last && last.k === p[9]) last.list.push(p); else parts.push({ k: p[9], list: [p] }); }
-  const laps = parts.map((q, i) => { const from = i ? parts[i - 1].list.at(-1)[4] : 0, hrs = q.list.map(p => p[7]).filter(Boolean), step = wo.w && q.k >= 0 ? wo.w.steps[q.k] : null, one = parts.length === 1;
-    return `<Lap StartTime="${iso(q.list[0][0])}"><TotalTimeSeconds>${one ? Math.round(st.time) : q.list.length}</TotalTimeSeconds><DistanceMeters>${(one ? st.dist : q.list.at(-1)[4] - from).toFixed(1)}</DistanceMeters><Calories>${Math.round(q.list.reduce((a, p) => a + p[6], 0) / 1000)}</Calories>`
-      + (hrs.length ? `<AverageHeartRateBpm><Value>${Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length)}</Value></AverageHeartRateBpm><MaximumHeartRateBpm><Value>${Math.max(...hrs)}</Value></MaximumHeartRateBpm>` : '')
-      + `<Intensity>${step && !step.free && Math.max(step.a, step.b) < 0.62 ? 'Resting' : 'Active'}</Intensity><TriggerMethod>Manual</TriggerMethod>\n<Track>\n${body(q.list)}\n</Track></Lap>`; }).join('\n');
-  const plain = s => s.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]);
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
-<Activities><Activity Sport="Biking"><Id>${iso(t0)}</Id>
-${laps}
-<Notes>Golden Hour Ride, ${plain((wo.w && wo.log.length ? wo.w.name + ', ' : '') + st.place)}</Notes></Activity></Activities>
-</TrainingCenterDatabase>`;
+st.rideFile = () => {
+  if (st.track.length < 2) return null;
+  const d = new Date(st.track[0][0]), two = n => String(n).padStart(2, '0');
+  const name = `golden-hour-ride-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.fit`;
+  const bytes = virtualRideFit(st, toLatLon, wo.w && wo.log.length ? wo.w : null);
+  return new File([bytes], name, { type: 'application/octet-stream' });
 };
-st.rideFile = rideFile;                                    // for testing
-const rideFileName = () => { const d = new Date(st.track[0][0]), two = n => String(n).padStart(2, '0'); return `golden-hour-ride-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.tcx`; };
-st.rideFile = () => st.track.length < 2 ? null : { name: rideFileName(), text: rideFile() };   // for the phone remote, which can fetch the file
 st.place = real ? 'Leckhampton Hill' : YEARLANE ? 'The Four Seasons' : COAST ? 'Atlantic Coast' : EVENING ? 'Alpine Pass, winter evening' : GRAVEL ? 'Alpine Pass' : AVEROYA ? 'Averøya rundt' : PASS ? 'Lakeside Pass' : PORT ? 'Night Shift' : XMAS ? 'Alps at Christmas' : 'Alps';
-$('tcx').addEventListener('click', () => {
-  if (st.track.length < 2) return;
+$('download-ride').addEventListener('click', () => {
+  const file = st.rideFile(); if (!file) return;
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([rideFile()], { type: 'application/vnd.garmin.tcx+xml' }));
-  a.download = rideFileName();
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 // Send to Strava. The first time, a small window opens for Strava's sign-in; the key it gives stays in this browser.
@@ -3671,8 +3652,9 @@ const sendToStrava = async () => {
     let key = await stravaAccess(true); stravaSay('Sending to Strava…');
     const post = async () => {
       const form = new FormData();
-      form.append('file', new Blob([rideFile()], { type: 'application/vnd.garmin.tcx+xml' }), rideFileName());
-      form.append('data_type', 'tcx'); form.append('trainer', '1'); form.append('external_id', rideFileName());
+      const file = st.rideFile();
+      form.append('file', file);
+      form.append('data_type', 'fit'); form.append('sport_type', 'VirtualRide'); form.append('external_id', file.name);
       form.append('name', wo.w && wo.log.length ? wo.w.name + ', ' + st.place : 'Golden Hour Ride: ' + st.place);
       form.append('description', 'Ridden indoors on Golden Hour Ride. ' + location.origin);
       return fetch(STRAVA_API + '/uploads', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: form });
@@ -3694,8 +3676,6 @@ const sendToStrava = async () => {
     }
     if (!up.activity_id) { strava.sent = 1; stravaSay('Sent. Strava is still reading it; it will be in your feed shortly.', 'https://www.strava.com/athlete/training', true); return; }
     strava.sent = up.activity_id;
-    // call it a virtual ride rather than an outdoor one; if Strava refuses, the ride is still there
-    fetch(STRAVA_API + '/activities/' + up.activity_id, { method: 'PUT', headers: { Authorization: 'Bearer ' + key }, body: new URLSearchParams({ sport_type: 'VirtualRide' }) }).catch(() => {});
     stravaSay('Your ride is on Strava.', 'https://www.strava.com/activities/' + up.activity_id, true);
   } catch (e) { stravaSay(e && e.message ? e.message : 'That did not work. You can still download the ride file.'); }
   finally { strava.busy = false; stravaShow(); }
@@ -5709,7 +5689,7 @@ function tick() {
   else {
     st.dist += st.v * dt; st.time += dt; st.work += st.power * dt; if (pose.t.y > 0) st.climb += pose.t.y * st.v * dt;
     if (st.time - st.sampled >= 1 && st.track.length < 43200) {          // one point a second for the ride file, up to twelve hours
-      st.sampled = st.time; st.track.push([Date.now(), pose.p.x, pose.p.y, pose.p.z, st.dist, st.v, st.power, hrNow(), cadNow(), wo.on ? Math.max(0, wo.i) : -1]);
+      st.sampled = st.time; st.track.push([Date.now(), pose.p.x, pose.p.y, pose.p.z, st.dist, st.v, st.power, hrNow(), cadNow(), wo.on ? Math.max(0, wo.i) : -1, st.time]);
     }
   }
   st.s = (st.s + st.v * dt) % LEN;

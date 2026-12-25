@@ -73,7 +73,7 @@ Settings, best times, ghost and ride log are kept in your browser.
 
 ## Save your ride
 
-Press **Stop ride**, then **Download ride file**. The `.tcx` file has power, heart rate, cadence and real positions, so Strava draws the ride on its map of Averøya. Upload it at [strava.com/upload](https://www.strava.com/upload/select).
+Press **Stop ride**, then **Download ride file**. The `.fit` file marks the ride as virtual cycling and includes the Averøya route, elevation, power, workout laps, and heart rate and cadence when available. Import it into [Garmin Connect](https://connect.garmin.com/modern/import-data) or [Strava](https://www.strava.com/upload/select). Check the activity type after importing: Strava may restrict virtual rides to supported recording sources.
 
 ## What does not work in this copy
 

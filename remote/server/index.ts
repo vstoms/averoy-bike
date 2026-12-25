@@ -65,7 +65,7 @@ export default capsule({
       if (body.clear || body.part === 0) for (const row of old) await ctx.db.files.delete(row.id);
       if (body.clear) return json({ ok: true });
       const part = Number(body.part), of = Number(body.of), data = String(body.data ?? ""), name = String(body.name ?? "");
-      if (!(part >= 0 && part < of && of <= 40) || data.length > 60000 || !/^[A-Za-z0-9+/=]+$/.test(data) || !/^[a-z0-9-]{1,60}\.tcx$/.test(name)) return json({ ok: false });
+      if (!(part >= 0 && part < of && of <= 40) || data.length > 60000 || !/^[A-Za-z0-9+/=]+$/.test(data) || !/^[a-z0-9-]{1,60}\.fit$/.test(name)) return json({ ok: false });
       await ctx.db.files.insert({ code: body.code!, part: part + "/" + of, name, data, at: String(Date.now()) });
       return json({ ok: true });
     }),
