@@ -45,6 +45,14 @@ test('one visit is enough to ride with no internet, and an update fetches only w
   const small = ['sw.js', 'workouts.js', 'together.js'];      // the page asks for the last two with ?v=, which the browser counts as other files
   const twice = asked.filter(([p, code], i) => code === 200 && !small.includes(p) && asked.findIndex(a => a[0] === p && a[1] === 200) < i).map(a => a[0]);
   assert.deepEqual(twice, [], 'files the page already had are not sent again');
+  const version = await page.textContent('#app-version');
+  assert.match(version, /^[a-f0-9]{10}$/);
+  await page.click('#menubtn'); await page.click('#about');
+  assert.equal(await page.innerText('#cache-status'), 'Available offline');
+  assert.equal(await page.innerText('#update-status'), 'You are up to date.');
+  const lastCheck = await page.innerText('#last-checked');
+  assert.doesNotMatch(lastCheck, /Never/);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.close();
 
   // The server goes away altogether.
@@ -53,13 +61,18 @@ test('one visit is enough to ride with no internet, and an update fetches only w
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(url);
   await page.locator('#offline').waitFor({ state: 'visible' });
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.click('[data-way="kvernes"]');
   await riding(page);
   await page.waitForFunction(() => ride.dist > 5);
   const sizes = await page.evaluate(() => Promise.all(['sea', 'music-golden'].map(n => fetch(`assets/sound/${n}.mp3`).then(r => r.arrayBuffer()).then(b => b.byteLength))));
   assert.deepEqual(sizes, ['sea', 'music-golden'].map(n => statSync(join(site, `assets/sound/${n}.mp3`)).size));
   assert.deepEqual(errors, []);
+
+  await page.click('#menubtn'); await page.click('#about');
+  await page.waitForFunction(() => !document.querySelector('#check-updates').disabled);
+  assert.equal(await page.innerText('#last-checked'), lastCheck);
+  assert.equal(await page.innerText('#cache-status'), 'Available offline');
+  assert.match(await page.innerText('#update-status'), /Could not|Offline/);
 
   // Back online with a new version: fetched during this ride, used from the next one.
   up = true; build();
@@ -68,11 +81,61 @@ test('one visit is enough to ride with no internet, and an update fetches only w
   const sha = createHash('sha256').update(readFileSync(join(site, 'workouts.js'))).digest('hex').slice(0, 16), sw = join(site, 'sw.js');
   writeFileSync(sw, readFileSync(sw, 'utf8').replace(/("workouts\.js": ")\w+/, `$1${sha}`));
   asked = [];
-  await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
-  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration()).waiting, null, { timeout: 30000 });
+  await page.click('#check-updates');
+  await page.waitForSelector('#about-panel [data-update-later]');
   assert.deepEqual([...new Set(asked.map(a => a[0]))].sort(), ['sw.js', 'workouts.js']);
   assert.equal(await page.evaluate(async () => (await import('./workouts.js?check')).UPDATED), undefined, 'a ride under way keeps its version');
+  await page.click('#menubtn');
+  page.once('dialog', d => d.dismiss());
+  await page.click('#update-notice [data-update-now]');
+  assert.equal(await page.evaluate(() => ride.stopped), false, 'cancelling keeps the ride going');
+  await page.click('#update-notice [data-update-later]');
+  assert.equal(await page.isVisible('#update-notice'), false);
+  await page.evaluate(() => document.getElementById('stop').click());
+  assert.equal(await page.isVisible('#d-update'), true);
+  assert.equal(await page.evaluate(async () => (await import('./workouts.js?still-old')).UPDATED), undefined);
   await page.goto(url);
   await page.locator('#way').waitFor({ state: 'visible' });
   assert.equal(await page.evaluate(async () => (await import('./workouts.js?check')).UPDATED), 1);
+  await page.close();
+});
+
+test('About clears only the offline ride and can save it again; Update now downloads the ride before reloading', { timeout: 170000 }, async () => {
+  up = true; build();
+  const fresh = await browser.newContext({ viewport: { width: 960, height: 540 } });
+  const page = await fresh.newPage();
+  await page.goto(url); await page.click('[data-way="kvernes"]');
+  await riding(page);
+  await page.waitForFunction(() => document.getElementById('cache-status').classList.contains('saved'));
+  await page.click('#menubtn'); await page.click('#about');
+  await page.evaluate(async () => {
+    localStorage.setItem('golden-hour-ride-ftp', '242');
+    await (await caches.open('other')).put('/hello', new Response('keep'));
+  });
+  page.once('dialog', d => d.dismiss()); await page.click('#clear-offline');
+  assert.equal(await page.innerText('#cache-status'), 'Available offline');
+  page.once('dialog', d => d.accept()); await page.click('#clear-offline');
+  await page.waitForFunction(() => document.getElementById('update-status').textContent.includes('cleared'));
+  assert.equal(await page.innerText('#cache-status'), 'Not saved offline');
+  assert.deepEqual(await page.evaluate(async () => [
+    localStorage.getItem('golden-hour-ride-ftp'), await (await caches.match('/hello')).text(),
+    (await (await caches.open('averoya-offline')).keys()).length, !!await navigator.serviceWorker.getRegistration()
+  ]), ['242', 'keep', 0, false]);
+  await page.click('#check-updates');
+  await page.waitForFunction(() => !document.querySelector('#check-updates').disabled);
+  assert.equal(await page.innerText('#cache-status'), 'Available offline', await page.innerText('#update-status'));
+  await page.waitForFunction(() => ride.track.length >= 2);
+  appendFileSync(join(site, 'sw.js'), '\n// another deployment\n');
+  await page.click('#check-updates');
+  await page.waitForSelector('#about-panel [data-update-now]');
+  // The restored copy and its update must be usable even if the server disappears again.
+  await fresh.setOffline(true);
+  page.once('dialog', d => d.accept());
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#about-panel [data-update-now]')]);
+  assert.match(download.suggestedFilename(), /\.fit$/);
+  assert.equal(await download.failure(), null);
+  await page.locator('#way').waitFor({ state: 'visible' });
+  assert.equal(await page.isVisible('#offline'), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('golden-hour-ride-ftp')), '242');
+  await fresh.close();
 });

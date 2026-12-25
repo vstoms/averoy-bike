@@ -37,7 +37,8 @@ Once a ride is on screen, the browser saves the whole ride on that computer, abo
 
 - It needs `https://` or `localhost`, like the trainers.
 - Run `node tools/build-site.mjs` for every update and upload all of `site/`. `sw.js` lists each file with a hash of its contents, so do not change files on the server by hand, and turn off anything there that rewrites HTML or scripts: a file that does not match its hash stops the saving.
-- Riders with a saved copy get an update downloaded during their next ride, only the files that changed, and use it from the ride after.
+- Settings → About shows the running build ID, derived from the contents of the offline files and worker. Rebuilding identical files produces the same ID. The source folder shows “Development” instead.
+- Once the ride loads, the browser checks for updates and downloads only changed files. Data Saver skips automatic checks. Riders can check manually, apply a downloaded version right away, or wait until the ride ends or the next visit.
 - `npm run test:offline` tests all this. The source folder on localhost has no `sw.js`, so nothing is kept there.
 
 ## What is different from golden-hour-ride.space.fast

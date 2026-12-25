@@ -21,19 +21,30 @@ async function save(cache, path) {
 }
 
 // All or nothing: if one file fails the worker is not installed, and the next visit carries on with what is missing.
-self.addEventListener('install', e => e.waitUntil((async () => {
+async function saveAll() {
   const cache = await caches.open(CACHE), todo = Object.keys(FILES);
   const next = async () => { while (todo.length) await save(cache, todo.shift()); };
   await Promise.all([next(), next(), next(), next()]);
-})()));
+}
+self.addEventListener('install', e => e.waitUntil(saveAll()));
 
 self.addEventListener('activate', e => e.waitUntil((async () => {
   const cache = await caches.open(CACHE), keep = new Set(Object.keys(FILES).map(key));
-  for (const r of await cache.keys()) if (!keep.has(r.url)) await cache.delete(r);
+  for (const r of await cache.keys()) if (r.url.startsWith(root) && !keep.has(r.url)) await cache.delete(r);
   await self.clients.claim();
 })()));
 
-self.addEventListener('message', e => { if (e.data === 'activate') self.skipWaiting(); });
+self.addEventListener('message', e => {
+  if (e.data === 'activate') e.waitUntil(self.skipWaiting());
+  if (e.ports[0] && (e.data === 'offline-status' || e.data === 'restore')) e.waitUntil((async () => {
+    try {
+      if (e.data === 'restore') await saveAll();
+      const cache = await caches.open(CACHE);
+      const saved = new Set((await cache.keys()).map(request => request.url));
+      e.ports[0].postMessage(Object.keys(FILES).every(path => saved.has(key(path))));
+    } catch { e.ports[0].postMessage(false); }
+  })());
+});
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);

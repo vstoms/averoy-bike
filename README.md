@@ -26,6 +26,14 @@ Open http://localhost:8791/ in Chrome or Edge. Other browsers cannot connect to 
 
 To put it on your own server, see [SELF-HOSTING.md](SELF-HOSTING.md). Bluetooth needs `https://` there.
 
+## Offline updates
+
+On the built site, open **Settings → About** to see the running version, whether the ride is saved offline and the last successful check. Choose **Check for updates** to check again.
+
+When a new version is ready, **After my ride** keeps the current ride going. You can update from the ride summary or just open the site again next time. **Update now** asks before ending a ride, downloads a FIT copy when there are enough samples, then reloads.
+
+**Clear offline cache** removes only the saved app files. Settings, ride history and personal records stay in the browser. You need internet to save the app again.
+
 ## Connect your trainer
 
 Press **Connect bike** and choose your trainer from the list.

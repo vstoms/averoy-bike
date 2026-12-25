@@ -20,7 +20,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'assets/sound'), { recursive: true });
 mkdirSync(join(out, 'worlds'), { recursive: true });
 
-for (const f of ['index.html', 'kit-host.js', 'fjord-life.js', 'together.js', 'workouts.js', 'ride-fit.js', 'LICENSE']) {
+for (const f of ['index.html', 'kit-host.js', 'fjord-life.js', 'together.js', 'workouts.js', 'ride-fit.js', 'offline.js', 'LICENSE']) {
   cpSync(join(root, f), join(out, f));
 }
 for (const f of ['share.jpg', 'asphalt_02_diff_2k.jpg', 'asphalt_02_nor_gl_2k.jpg', 'bark_brown_02_diff_1k.jpg', 'bark_brown_02_nor_gl_1k.jpg', 'gravel_ground_01_diff_1k.jpg', 'leafy_grass_diff_2k.jpg', 'leafy_grass_nor_gl_1k.jpg', 'rock_face_03_diff_1k.jpg', 'rough_wood_diff_1k.jpg', 'rough_wood_nor_gl_1k.jpg']) {
@@ -40,7 +40,15 @@ for (const e of readdirSync(out, { recursive: true, withFileTypes: true })) {
 }
 const worker = readFileSync(join(root, 'tools/offline-worker.js'), 'utf8'), slot = '{/* path: hash */}';
 if (!worker.includes(slot)) throw new Error('tools/offline-worker.js has no place for the file list');
-writeFileSync(join(out, 'sw.js'), worker.replace(slot, () => JSON.stringify(files, Object.keys(files).sort(), 1)));
+// Identify the running build, not the latest deployment. Include the worker and all
+// offline assets, then hash the stamped page for the worker's integrity check.
+const manifest = () => JSON.stringify(files, Object.keys(files).sort(), 1);
+const version = createHash('sha256').update(worker).update(manifest()).digest('hex').slice(0, 10);
+const page = join(out, 'index.html');
+const html = readFileSync(page, 'utf8').replace('id="app-version">Development', `id="app-version">${version}`);
+writeFileSync(page, html);
+files['index.html'] = createHash('sha256').update(html).digest('hex').slice(0, 16);
+writeFileSync(join(out, 'sw.js'), worker.replace(slot, manifest));
 
 try { execFileSync('chmod', ['-R', 'a+rX', out]); } catch { /* not needed off-Unix */ }
 try { console.log(execFileSync('du', ['-sh', out], { encoding: 'utf8' })); } catch { /* informational only */ }

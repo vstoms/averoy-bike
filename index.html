@@ -161,6 +161,23 @@
   #menu .inner { display: none; margin: 2px 0 6px; padding: 4px 0 8px; border-radius: 10px; background: rgba(255,255,255,.05); }
   #menu .fold.open > .inner { display: block; }
   #menu .hint { padding: 4px 8px 0; font-size: 12px; line-height: 1.4; opacity: .6; font-variant-numeric: tabular-nums; }
+  #menu #about-panel { padding: 12px; line-height: 1.5; }
+  #about-panel strong { font-weight: 600; font-size: 15px; }
+  #about-panel small { display: block; color: #d1c8bc; font-size: 12px; }
+  #cache-status { margin-top: 12px; }
+  #cache-status::before { content: ''; display: inline-block; background: #a29991; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; }
+  #cache-status.saved::before { background: #9ed79b; }
+  #update-status { margin: 4px 0; color: #ffcf8f; }
+  #about-panel button { display: block; width: 100%; margin-top: 9px; padding: 9px; cursor: pointer; border-radius: 999px; background: transparent; border: 1px solid #ffffff50; }
+  #about-panel button:hover:not(:disabled) { background: #ffffff1c; }
+  #about-panel button:disabled { opacity: .5; cursor: default; }
+  #update-notice { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); text-align: center; max-width: calc(100vw - 60px); padding: 14px; color: white; background: rgba(22,17,13,.94); border: 1px solid #ffffff48; border-radius: 16px; box-shadow: 0 8px 36px #0006; font-size: 14px; }
+  #update-notice div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+  #update-notice button { font: inherit; color: inherit; cursor: pointer; background: transparent; border: 1px solid #fff6; border-radius: 999px; padding: 9px 13px; white-space: nowrap; }
+  #update-notice button:hover { border-color: white; }
+  #update-notice [data-update-now], #about-panel [data-update-now] { background: #ffcf8f; color: #2a1b0a; font-weight: 600; }
+  body:has(#loading, #done:not([hidden]), #menu:not([hidden])) #update-notice, body.clean #update-notice { display: none; }
+  #done #d-update { margin-top: 14px; color: #ffcf8f; font-size: 13px; }
   #menu kbd { font: inherit; display: inline-block; min-width: 20px; box-sizing: border-box; text-align: center; padding: 1px 5px; border: 1px solid rgba(255,255,255,.35); border-radius: 5px; }
   #menu input[type=text] { flex: 1; min-width: 0; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 6px 12px; }
   #menu .pfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.22); }
@@ -368,6 +385,20 @@
         <div class="row" id="snrow" hidden><span class="k">Name</span><input id="sname" type="text" maxlength="24" placeholder="Shown to viewers" aria-label="Your name, shown to viewers"></div>
       </div>
     </div>
+    <div class="fold">
+      <button class="row" id="about" aria-controls="about-panel" aria-expanded="false"><span class="k">About</span><span class="right"><span class="v" id="about-summary"></span><span class="chev"></span></span></button>
+      <div class="inner" id="about-panel">
+        <strong>Averøya rundt</strong>
+        <small>Version <span id="app-version">Development</span></small>
+        <div id="cache-status"></div>
+        <div id="update-status" role="status"></div>
+        <small id="last-checked"></small>
+        <button id="check-updates" disabled>Check for updates</button>
+        <button data-update-now hidden>Update now</button>
+        <button data-update-later hidden>After my ride</button>
+        <button id="clear-offline" disabled>Clear offline cache</button>
+      </div>
+    </div>
   </div>
   <div class="pfoot"><button id="helpbtn" title="How to ride, voice commands and keys">Help</button><span class="right"><button id="restart" title="Back to the start with the numbers at nothing. The ride so far is kept in your ride log, and your trainer stays connected. Also by voice: “restart”.">Restart</button><button id="stop" title="Stop and see your ride. You can carry on afterwards. Also by voice: “stop”.">Stop ride</button></span></div>
 </div>
@@ -452,8 +483,13 @@
   <div class="acts"><button id="resume">Keep riding</button><button id="again">New ride</button></div>
   <div class="acts" style="margin-top:8px"><button id="strava" hidden title="Sends this ride straight to your Strava. The first time, Strava asks you to sign in and allow it.">Send to Strava</button><button id="download-ride" title="Saves a virtual cycling .fit file for Garmin Connect and Strava.">Download ride file</button></div>
   <div id="d-strava" hidden></div>
+  <div id="d-update" hidden>New version ready. <button data-update-now>Update now</button></div>
 </div>
 <div id="credit"></div>
+<div id="update-notice" role="region" aria-label="App update" hidden>
+  <span role="status">A new version is available</span>
+  <div><button data-update-now>Update now</button><button data-update-later>After my ride</button></div>
+</div>
 <div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><div id="way" role="group" aria-labelledby="loadmsg" hidden><button data-way="kvernes">Kvernes first<small>Clockwise</small></button><button data-way="karvag">Kårvåg first<small>Anticlockwise</small></button></div><small id="loadmsg">Building the ride…</small><small id="offline" hidden>Saved on this computer · works without internet</small><i id="loadbar"><b></b></i></div></div>
 <script>
 document.getElementById('loadmsg').textContent = 'Building Averøya…';
@@ -498,6 +534,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as WK from './workouts.js?v=1';
 import { virtualRideFit } from './ride-fit.js';
+import { offlineSettings } from './offline.js';
 import { createTogether } from './together.js?v=2';
 
 const V3 = THREE.Vector3;
@@ -780,26 +817,18 @@ const worldLook = l => {      // light the handlebars and other riders to match 
 const passW = await (await import('./kit-host.js')).open('worlds/averoya', { scene, camera, renderer, onLook: worldLook, onError: e => { console.error('world:', e); toast('Averøya: ' + (e && e.message || e)); } });
 if (PASS) addEventListener('resize', () => passW.resize());
 
-/* ---------- riding without internet ----------
-   The built site has a sw.js (tools/offline-worker.js) that keeps every file on this computer. It starts once the ride is on
-   screen, so it never slows the loading down. Run from the source folder there is no sw.js, and nothing is kept. */
-const OFFLINE = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
-async function saveOffline() {
-  if (!OFFLINE || navigator.connection?.saveData) return;
-  try {
-    const first = !OFFLINE.controller, reg = await OFFLINE.register('sw.js', { updateViaCache: 'none' }), w = reg.installing;
-    if (first && 'bluetooth' in navigator) navigator.storage?.persist?.();      // ask Chrome and Edge not to clear it when the disk fills up
-    if (first && w) w.addEventListener('statechange', () => { if (w.state === 'activated') toast('Saved. You can now ride without internet', 5000); });
-  } catch (e) { console.info('Not kept for offline use:', e.message); }
-}
-async function newestVersion() {      // an update downloaded during the last ride: switch to it before this one starts
-  if (!OFFLINE?.controller) return;
-  $('offline').hidden = false;
-  const w = (await OFFLINE.getRegistration())?.waiting;
-  if (!w) return;
-  await new Promise(done => { OFFLINE.addEventListener('controllerchange', done, { once: true }); w.postMessage('activate'); setTimeout(done, 3000); });
-  location.reload(); await new Promise(() => {});
-}
+// Check for updates after the first frame; activate deferred updates only before a new ride.
+const { saveOffline, newestVersion } = offlineSettings({
+  notify: (...args) => toast(...args),
+  beforeReload() {
+    if (!st.time) return true;
+    const save = st.track.length >= 2;
+    if (!confirm(`Updating ends this ride and reloads the page. ${save ? 'A FIT file will download first.' : 'This ride is too short to download.'} Cancel to keep riding.`)) return false;
+    stopRide();
+    if (save) $('download-ride').click();
+    return true;
+  }
+});
 
 /* ---------- which way round ----------
    Asked on the loading screen, before the road is laid. ?dir=kvernes or ?dir=karvag answers it in the address; ?ride and the
@@ -810,10 +839,10 @@ const REVERSE = await (async () => {
   let last = null, keep = false;
   try { last = localStorage.getItem(WAY_KEY); keep = !!sessionStorage.getItem(WAY_KEEP); sessionStorage.removeItem(WAY_KEEP); } catch {}
   if (!ways.includes(last)) last = ways[0];
+  await newestVersion();
   if (ways.includes(q.get('dir'))) return q.get('dir') === 'karvag';
   if (keep) return last === 'karvag';
   if (['ride', 'scenery', 'still'].some(k => q.has(k))) return false;
-  await newestVersion();
   const box = $('way'), msg = $('loadmsg'), before = msg.textContent;
   msg.textContent = 'Which way round?'; box.hidden = false;
   box.querySelector(`[data-way="${last}"]`).focus();
@@ -3724,6 +3753,7 @@ $('menubtn').addEventListener('click', () => setMenu($('menu').hidden));
 for (const f of document.querySelectorAll('#menu .fold')) f.firstElementChild.addEventListener('click', () => {     // one folded row open at a time
   const open = !f.classList.contains('open');
   for (const o of document.querySelectorAll('#menu .fold')) { o.classList.toggle('open', open && o === f); o.firstElementChild.setAttribute('aria-expanded', open && o === f); }
+  if (open) f.scrollIntoView({ block: 'nearest' });
 });
 $('connrow').addEventListener('click', () => setDevices(true));
 $('c').addEventListener('click', () => { setMenu(false); setDevices(false); $('help').hidden = true; $('places').hidden = true; if (!$('log').hidden) $('logbtn').click(); });
