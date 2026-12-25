@@ -2238,7 +2238,7 @@ if (SEASON) {
   depthMat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uTime, uYear, uTwig });
     s.vertexShader = 'uniform float uTime; varying vec3 vRnd, vLp;\n' + s.vertexShader.replace('#include <begin_vertex>', SWAY + '\n #ifdef USE_INSTANCING_COLOR\n vRnd = instanceColor;\n #endif');
-    s.fragmentShader = 'uniform float uYear; uniform sampler2D uTwig; varying vec3 vRnd, vLp;\n' + NOISE + s.fragmentShader.replace('#include <map_fragment>', LEAF.replace(/vMapUv/g, 'vMapUv'));
+    s.fragmentShader = 'uniform float uYear; uniform sampler2D uTwig; varying vec3 vRnd, vLp;\n' + NOISE + s.fragmentShader.replace('#include <map_fragment>', LEAF);
   };
   const spots = [], zone = i => fbm(i / 130 + 11, 4.2, 2);  // along the lane: open views, avenues, woods
   let nOpen = 0, nAve = 0, nWood = 0;
