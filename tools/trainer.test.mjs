@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { GEARS, NEUTRAL, gearRatio, trainerGrade } from '../gears.js';
 
 let server, url, browser;
 before(async () => {
@@ -109,6 +110,77 @@ for (const [name, kind] of [['FortiusANT', 'fortius'], ['Tacx FE-C', 'fec&fecOnl
     assert.equal(paused.elapsed, resumed.elapsed, 'recovery respects a manual pause');
   });
 }
+
+test('24 road ratios preserve neutral, match crank torque and stay ordered even on descents', () => {
+  assert.equal(GEARS, 24);
+  assert.equal(gearRatio(1), 1);
+  assert.equal(gearRatio(NEUTRAL), 2.5);
+  assert.equal(gearRatio(GEARS), 50 / 11);
+  for (const rpm of [0, 40, 85, 120, null]) for (const hill of [-18, -3, 0, 6, 12, 20]) {
+    assert.equal(trainerGrade(hill, NEUTRAL, rpm, 80), hill);
+    let last = -20;
+    for (let g = 1; g <= GEARS; g++) {
+      const load = trainerGrade(hill, g, rpm, 80);
+      assert.ok(load >= last && load <= 20, `gear ${g}, ${rpm} rpm, ${hill}%`);
+      last = load;
+    }
+  }
+  assert.equal(trainerGrade(6, 9, null, 80), trainerGrade(6, 9, 80, 80));
+  assert.ok(trainerGrade(12, 1, 85, 80) < 4);
+  assert.ok(trainerGrade(-3, 24, 85, 80) > 0);
+  // At 80 rpm on a 6% climb, the trainer and virtual wheel must demand the same power.
+  const speed = ratio => ratio * 2.105 * 80 / 60;
+  const watts = (v, grade) => v * (80 * 9.81 * (grade / 100 + .004) + .192 * v ** 2);
+  for (let g = 1; g <= GEARS; g++) {
+    const simulated = watts(speed(2.5), trainerGrade(6, g, 80, 80));
+    assert.ok(Math.abs(simulated - watts(speed(gearRatio(g)), 6)) < .001);
+  }
+});
+
+for (const kind of ['ftms&ftmsonly', 'fortius', 'fec&fecOnly', 'wahoo']) {
+  test(`${kind}: virtual shifts use simulation mode, limit sudden resistance and respect workouts`, async t => {
+    const page = await ridePage(t, `&trainer=pretend&hills=0&kind=${kind}`);
+    assert.deepEqual(await page.evaluate(() => [ride.gear(), ride.auto.on, pretend.grade]), [15, false, 0]);
+    await page.keyboard.press(',');
+    await advance(page, 500);
+    assert.equal(await page.evaluate(() => ride.gear()), 14);
+    assert.ok(await page.evaluate(() => pretend.grade < 0));
+    await page.evaluate(() => ride.say('gear twenty four'));
+    await advance(page, 500);
+    assert.equal(await page.evaluate(() => ride.gear()), 24);
+    assert.ok(await page.evaluate(() => pretend.grade > 0 && pretend.grade <= 1.5));
+    await advance(page, 500, 500, 500, 500, 500);
+    assert.ok(await page.evaluate(() => pretend.grade > 4 && pretend.mode === 'sim' && !pretend.bad));
+    await page.keyboard.press('.');
+    assert.equal(await page.evaluate(() => ride.gear()), 24);
+    assert.equal(await page.evaluate(() => ride.say('twenty-first gear')), 'Gear 21');
+    await page.evaluate(() => ride.workStart(ride.WK.LIBRARY.find(w => w.id === 'tempo-45')));
+    await page.keyboard.press('.');
+    await advance(page, 500, 100, 500, 500);
+    assert.deepEqual(await page.evaluate(() => [ride.gear(), ride.wo.bias, pretend.mode]), [21, 1.02, 'erg']);
+  });
+}
+
+test('optional automatic shifting waits for sustained cadence and respects a manual shift', async t => {
+  const page = await ridePage(t, '&trainer=pretend&ftmsonly&hills=0');
+  const gear = () => page.evaluate(() => ride.gear());
+  // The simulated rider settles at 89 rpm. Move the cadence band either side of it.
+  const ticks = n => advance(page, ...Array(n).fill(500));
+  await page.evaluate(() => ride.setAuto(true, 105, 120));
+  await ticks(3);
+  assert.equal(await gear(), 15);
+  await ticks(6);
+  assert.equal(await gear(), 14);
+  await page.keyboard.press('.');
+  await page.evaluate(() => ride.setAuto(true, 40, 55));
+  await ticks(18);
+  assert.equal(await gear(), 15, 'manual override lasts ten seconds');
+  await ticks(5);
+  assert.equal(await gear(), 16);
+  await page.evaluate(() => { pretend.stop = true; });
+  await ticks(14);
+  assert.equal(await gear(), 16, 'no shifting when stopped');
+});
 
 test('without a trainer the rider still controls power and the workout clock runs', async t => {
   const page = await ridePage(t, '');

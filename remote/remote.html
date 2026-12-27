@@ -108,7 +108,7 @@
   let last = null, sheetFor = '', holdGear = 0;
   const shiftNow = up => {                                  // show the new gear at once; the ride confirms it a moment later
     const g = parseInt($('gear').textContent, 10); if (!g) return;
-    $('gear').textContent = Math.max(1, Math.min(12, g + (up ? 1 : -1))); holdGear = Date.now() + 1500;
+    $('gear').textContent = Math.max(1, Math.min(last?.gearCount || 24, g + (up ? 1 : -1))); holdGear = Date.now() + 1500;
   };
   // Holding Weather or Pacer opens a sheet: pick a weather by name, or set the pacer's effort and manner.
   const sheet = kind => {

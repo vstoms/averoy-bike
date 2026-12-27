@@ -319,7 +319,7 @@
   <div><b id="h-di">0.00</b><span>km</span></div>
   <div id="h-hr" hidden><b id="h-bpm">0</b><span>heart rate</span></div>
   <div id="h-cad" hidden><b id="h-rpm">0</b><span>rpm</span></div>
-  <div id="h-gear" hidden><b id="h-ge">6</b><span id="h-gel">gear</span></div>
+  <div id="h-gear" hidden><b id="h-ge"></b><span id="h-gel">gear</span> <span id="h-ratio"></span></div>
   <div id="h-pacer" hidden><b id="h-gap">0 s</b><span id="h-pw2">pacer</span></div>
   <div id="h-ghost" hidden><b id="h-ggap">0 s</b><span>ghost</span></div>
 </div>
@@ -335,7 +335,7 @@
 </div>
 <div id="menu" hidden>
   <div class="scroll">
-    <div class="row" id="gearrow" hidden title="Virtual gear for a smart trainer. Also the . and , keys, or say “gear up”, “gear down” or “gear four”."><span class="k">Gear</span><span class="stepper"><button id="gless" aria-label="Gear down">−</button><output id="gval">6</output><button id="gmore" aria-label="Gear up">+</button></span></div>
+    <div class="row" id="gearrow" hidden title="Virtual gear and wheel turns per pedal revolution. Shift with . and , or say “gear up”, “gear down” or “gear twenty”."><span class="k">Gear</span><span class="v" id="gear-ratio"></span><span class="stepper"><button id="gless" aria-label="Gear down">−</button><output id="gval" aria-label="Virtual gear"></output><button id="gmore" aria-label="Gear up">+</button></span></div>
     <div class="row" id="autorow" hidden title="Changes gear for you by how fast you pedal: an easier gear when your legs slow down, a harder one when they spin. Change gear yourself and it leaves your choice alone for ten seconds."><span class="k">Auto gears</span><span class="right"><span class="v" id="autov"></span><button class="switch" id="auto" role="switch" aria-checked="false" aria-label="Auto gears"></button></span></div>
     <div class="row" id="autolo" hidden title="Pedal slower than this and it changes to an easier gear."><span class="k">Down below</span><span class="stepper"><button id="loless" aria-label="Change down at a lower cadence">−</button><output id="loval">60 rpm</output><button id="lomore" aria-label="Change down at a higher cadence">+</button></span></div>
     <div class="row" id="autohi" hidden title="Pedal faster than this and it changes to a harder gear."><span class="k">Up above</span><span class="stepper"><button id="hiless" aria-label="Change up at a lower cadence">−</button><output id="hival">90 rpm</output><button id="himore" aria-label="Change up at a higher cadence">+</button></span></div>
@@ -455,8 +455,9 @@
     <dt><kbd>M</kbd></dt><dd>Settings</dd>
   </dl>
   <h3>Gears and hills</h3>
-  <p>Both need a smart trainer. A gear changes how hard the pedals feel. Hills sets how much of each slope you feel: 50 % makes a 10 % climb pedal like 5 %.</p>
-  <p><b>Auto gears</b> changes for you: down when you pedal slower than one number, up when you pedal faster than the other. Your trainer has to report cadence.</p>
+  <p>Leave your bike in a comfortable physical gear near 2.5:1 (for example 50 × 20). The 24 virtual gears span 1.00:1 to 4.55:1. Start in 15 for normal trainer resistance, shift down for climbs and up for speed. Your watts, not your gear number, move you along the road.</p>
+  <p><b>Hills</b> scales the slope before gearing: at 50 % in gear 15, a 10 % climb feels like 5 %. A controllable trainer is required. Without cadence, manual shifting estimates the load at 80 rpm.</p>
+  <p><b>Auto gears</b> is optional and needs cadence. It shifts down below 60 rpm and up above 90 rpm by default. Adjust both in Settings. A manual shift overrides it for ten seconds. During workouts the shift buttons change intensity instead.</p>
   <h3>Map and heights</h3>
   <p>The map shows the lap so far in gold. The heights are coloured by steepness: green from 2 %, yellow from 4 %, orange from 7 %, red from 10 %. Turn either off in Settings.</p>
   <h3>Ghost</h3>
@@ -534,6 +535,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as WK from './workouts.js?v=1';
 import { virtualRideFit } from './ride-fit.js';
+import { GEARS, NEUTRAL, gearRatio, trainerGrade, ROLLING, DRAG } from './gears.js';
 import { offlineSettings } from './offline.js';
 import { createTogether } from './together.js?v=2';
 
@@ -3835,44 +3837,56 @@ const setHills = pct => {
   HILLS = Math.max(0, Math.min(100, Math.round(pct / 10) * 10)) / 100;
   try { localStorage.setItem(HILLS_KEY, String(Math.round(HILLS * 100))); } catch {}
   hillsLabel();
-  bike.at = 0; if (bike.point) sendGrade();        // tell the trainer now, not on the next quarter-second tick
+  bike.resend = true; if (bike.point) sendGrade();
 };
-// Virtual gears, for a smart trainer that takes the gradient. There is no real chain to move, so a gear change
-// nudges the gradient the trainer is told: each gear above the middle one feels like 0.7 % more slope, each one
-// below like 0.7 % less. It works on the flat too, and never changes your speed in the game, only how the pedals feel.
-const GEARS = 12, GEAR_MID = 6, GEAR_STEP = 0.7;
-let GEAR = GEAR_MID;
+let GEAR = NEUTRAL;
+function drawGear() {
+  $('h-ge').textContent = GEAR;
+  $('gval').textContent = `${GEAR} / ${GEARS}`;
+  $('gear-ratio').textContent = $('h-ratio').textContent = `${gearRatio(GEAR).toFixed(2)}:1`;
+  $('gless').disabled = GEAR === 1;
+  $('gmore').disabled = GEAR === GEARS;
+}
+drawGear();
 st.bike = bike; st.sendGrade = () => sendGrade();   // for testing without a trainer
 st.useTrainer = dev => useTrainer(dev);
-const setGear = n => {
+const setGear = (n, automatic = false) => {
   if (wo.on) { if (n !== GEAR) nudge(n > GEAR ? 1 : -1); return wo.w.name + ' at ' + Math.round(wo.bias * 100) + ' %'; }      // in a workout the gear buttons turn the whole session up or down
   GEAR = Math.max(1, Math.min(GEARS, Math.round(n)));
-  $('h-ge').textContent = GEAR; $('gval').textContent = GEAR; auto.rest = performance.now() + 10000; auto.since = 0;
-  bike.at = 0; if (bike.point) sendGrade();        // tell the trainer now, not on the next quarter-second tick
+  drawGear();
+  auto.since = performance.now();
+  auto.rest = auto.since + (automatic ? 4000 : 10000);
+  bike.resend = true; if (!automatic && bike.point) sendGrade();
   return 'Gear ' + GEAR;
 };
-// Auto gears: an easier gear when the legs slow below lo, a harder one when they spin above hi. The cadence has to stay there for a second
-// and a half, then the legs get four seconds to settle into the new gear (ten after you change by hand). Below 20 rpm you are stopping, not struggling.
+// Require sustained cadence outside the chosen band. React a little faster to
+// slowing on a climb or spinning out on a descent. Never shift on one old sample.
 const AUTO_KEY = 'golden-hour-ride-auto-gears', auto = { on: false, lo: 60, hi: 90, way: 0, since: 0, rest: 0 };      // kept in this browser
 try { const k = JSON.parse(localStorage.getItem(AUTO_KEY)); if (k && k.lo >= 40 && k.hi <= 120 && k.hi - k.lo >= 15) { auto.on = !!k.on; auto.lo = k.lo; auto.hi = k.hi; } } catch {}
 const setAuto = (on, lo = auto.lo, hi = auto.hi) => {
   if (lo < 40 || hi > 120 || hi - lo < 15) return;          // closer together than that and it would hunt between two gears
-  Object.assign(auto, { on, lo, hi, since: 0 }); try { localStorage.setItem(AUTO_KEY, JSON.stringify({ on, lo, hi })); } catch {}
+  Object.assign(auto, { on, lo, hi, way: 0, since: 0 }); try { localStorage.setItem(AUTO_KEY, JSON.stringify({ on, lo, hi })); } catch {}
   $('auto').setAttribute('aria-checked', on); $('loval').textContent = lo + ' rpm'; $('hival').textContent = hi + ' rpm'; $('h-gel').textContent = on ? 'auto gear' : 'gear';
 };
 setAuto(auto.on);
 $('auto').addEventListener('click', () => { auto.rest = 0; setAuto(!auto.on); });
 $('loless').addEventListener('click', () => setAuto(auto.on, auto.lo - 5)); $('lomore').addEventListener('click', () => setAuto(auto.on, auto.lo + 5));
 $('hiless').addEventListener('click', () => setAuto(auto.on, auto.lo, auto.hi - 5)); $('himore').addEventListener('click', () => setAuto(auto.on, auto.lo, auto.hi + 5));
-const stepAuto = () => {                                    // four times a second, with the numbers on screen
-  const can = !!bike.point && !wo.on, c = cadNow(), now = performance.now();
-  $('autorow').hidden = !can; $('autolo').hidden = $('autohi').hidden = !can || !auto.on; $('autov').textContent = auto.on && c === null ? 'No cadence yet' : '';
-  const way = !can || !auto.on || st.stopped || c === null || c < 20 ? 0 : c < auto.lo ? -1 : c > auto.hi ? 1 : 0;
-  if (way !== auto.way) { auto.way = way; auto.since = now; }
-  if (!way || now < auto.rest || now - auto.since < 1500 || GEAR + way < 1 || GEAR + way > GEARS) return;
-  setGear(GEAR + way); auto.rest = now + 4000; auto.since = now;
+const drawAuto = () => {
+  const can = !!bike.point && !wo.on;
+  $('autorow').hidden = !can; $('autolo').hidden = $('autohi').hidden = !can || !auto.on; $('autov').textContent = auto.on && cadNow() === null ? 'No cadence yet' : '';
 };
-st.auto = auto; st.setAuto = setAuto; st.gear = () => GEAR;      // for testing
+// Check on the trainer timer, independent of the 3D rendering frame rate.
+const stepAuto = () => {
+  const c = cadNow(), now = performance.now();
+  const idle = !bike.point || !auto.on || wo.on || st.stopped || c === null || c < 20 || st.target <= 0 || now - bike.heard >= POWER_TIMEOUT;
+  const way = idle ? 0 : c < auto.lo ? -1 : c > auto.hi ? 1 : 0;
+  if (way !== auto.way) { auto.way = way; auto.since = now; }
+  const dwell = grade * HILLS * way <= -3 ? 1000 : 1500;
+  if (!way || now < auto.rest || now - auto.since < dwell || bike.cadAt <= auto.since || GEAR + way < 1 || GEAR + way > GEARS) return;
+  setGear(GEAR + way, true);
+};
+st.auto = auto; st.setAuto = setAuto; st.gear = () => GEAR; st.gearCount = GEARS;
 const TRAINER_KEY = 'golden-hour-ride-trainer';     // the last trainer used: { id, name }, kept in this browser
 const lastTrainer = () => { try { return JSON.parse(localStorage.getItem(TRAINER_KEY)) || null; } catch { return null; } };
 const btLabel = () => {
@@ -3910,13 +3924,13 @@ function simParams(gradePct) {
   d.setUint8(0, OP_SIM);
   d.setInt16(1, 0, true);                                   // wind speed, 0.001 m/s
   d.setInt16(3, Math.round(gradePct * 100), true);          // gradient, 0.01 %
-  d.setUint8(5, Math.round(0.004 / 0.0001));                // rolling resistance, 0.0001
-  d.setUint8(6, Math.round(0.5 * 1.2 * 0.32 / 0.01));       // drag (half rho CdA), 0.01 kg/m
+  d.setUint8(5, Math.round(ROLLING / 0.0001));                // rolling resistance, 0.0001
+  d.setUint8(6, Math.round(DRAG / 0.01));       // drag (half rho CdA), 0.01 kg/m
   return d;
 }
 
 const powerParams = w => { const d = new DataView(new ArrayBuffer(3)); d.setUint8(0, OP_POWER); d.setInt16(1, Math.max(0, Math.min(2000, w)), true); return d; };
-// About once a second, or sooner when the gradient has moved by more than 0.5 %. In a workout the trainer is told a number of watts
+// About once a second, sooner for a shift or a change in road load. In a workout the trainer is told a number of watts
 // instead, whenever that number changes (and every ten seconds in any case, in case one went astray).
 async function sendGrade() {
   const now = performance.now(), wait = now - bike.at;
@@ -3924,9 +3938,13 @@ async function sendGrade() {
   if (!bike.point || bike.busy || wait < 250) return;
   let hold = ergWatts();
   const hill = GAME ? 0 : Math.max(-20, Math.min(20, grade)) * (grade > 0 ? HILLS : HILLS * 0.5);      // the game is for small legs: no hills to push against
-  const g = Math.max(-20, Math.min(20, hill + (GEAR - GEAR_MID) * GEAR_STEP));
-  if (hold !== null ? bike.mode === 'erg' && hold === bike.watts && wait < 10000 : bike.mode === 'sim' && wait < 1000 && Math.abs(g - bike.sent) <= 0.5) return;
-  bike.busy = true; bike.at = now;
+  const rpm = st.target > 0 ? cadNow() : 0;
+  const target = bike.stale || st.stopped ? 0 : trainerGrade(hill, GEAR, rpm, MASS);
+  // A jump by voice or a burst of shifts must not slam on the brake. Ease off
+  // immediately, but add at most 1.5 grade points per write (four per second).
+  const g = Math.min(target, (bike.mode === 'sim' ? bike.sent : 0) + 1.5);
+  if (hold !== null ? bike.mode === 'erg' && hold === bike.watts && wait < 10000 : bike.mode === 'sim' && !bike.resend && wait < 1000 && Math.abs(g - bike.sent) <= 0.25) return;
+  bike.busy = true; bike.at = now; bike.resend = false;
   const ctl = bike.ctl;
   try {
     if (hold !== null) {
@@ -3980,10 +3998,10 @@ async function ftmsControl(server, signal) {
 const fecMessage = page => { const m = [0xA4, 0x09, 0x4F, 0x05, ...page]; m.push(m.reduce((a, b) => a ^ b, 0)); return Uint8Array.from(m); };
 async function fecControl(server) {
   const point = await (await server.getPrimaryService(FEC)).getCharacteristic(FEC_ASK);
-  const road = () => put(point, fecMessage([0x32, 0xFF, 0xFF, 0xFF, 0xFF, Math.round(0.5 * 1.2 * 0.32 / 0.01), 127, 100]));
+  const road = () => put(point, fecMessage([0x32, 0xFF, 0xFF, 0xFF, 0xFF, Math.round(DRAG / 0.01), 127, 100]));
   await road();
   return { point, erg: true, road, start: nothing,
-    grade: pct => { const n = Math.round((pct + 200) * 100); return put(point, fecMessage([0x33, 0xFF, 0xFF, 0xFF, 0xFF, n & 0xFF, n >> 8, Math.round(0.004 / 0.00005)])); },
+    grade: pct => { const n = Math.round((pct + 200) * 100); return put(point, fecMessage([0x33, 0xFF, 0xFF, 0xFF, 0xFF, n & 0xFF, n >> 8, Math.round(ROLLING / 0.00005)])); },
     power: w => { const n = Math.max(0, Math.min(4000, Math.round(w * 4))); return put(point, fecMessage([0x31, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, n & 0xFF, n >> 8])); } };
 }
 
@@ -3992,7 +4010,7 @@ async function fecControl(server) {
 async function wahooControl(server) {
   const point = await (await server.getPrimaryService('cycling_power')).getCharacteristic(WAHOO), u16 = n => [n & 0xFF, n >> 8 & 0xFF], say = (...b) => put(point, Uint8Array.from(b));
   try { await point.startNotifications(); } catch {}
-  const road = () => say(0x43, ...u16(MASS * 100), ...u16(Math.round(0.004 / 0.0001)), ...u16(Math.round(0.5 * 1.2 * 0.32 / 0.001)));
+  const road = () => say(0x43, ...u16(MASS * 100), ...u16(Math.round(ROLLING / 0.0001)), ...u16(Math.round(DRAG / 0.001)));
   await say(0x20, 0xEE, 0xFC); await road();
   return { point, erg: true, road, start: nothing, grade: pct => say(0x46, ...u16(Math.round((pct / 100 + 1) * 32768))), power: w => say(0x42, ...u16(Math.max(0, Math.min(2000, w)))) };
 }
@@ -4004,7 +4022,8 @@ async function takeControl(server, signal) {
     let ctl; try { ctl = await way(server, signal); } catch (err) { continue; }
     if (signal.aborted || !server.connected) return;
     Object.assign(bike, { ctl, point: ctl.point, erg: ctl.erg, mode: 'sim', watts: -1, refused: 0, busy: false, sent: 0, at: 0, fails: 0 });
-    bike.timer = setInterval(sendGrade, 250);
+    auto.way = 0;
+    bike.timer = setInterval(() => { stepAuto(); sendGrade(); }, 250);
     return;
   }
 }
@@ -4188,7 +4207,7 @@ st.rejoinKey = REJOIN_KEY;
     const next = all[(Math.max(0, i) + step + all.length) % all.length]; setWeather(next.dataset.w); return next.textContent;
   };
   const shift = up => {                                   // on a smart trainer a shift changes gear; without one, the power
-    if (bike.dev) return setGear(GEAR + (up ? 1 : -1));
+    if (bike.point || wo.on) return setGear(GEAR + (up ? 1 : -1));
     setTarget(st.target + (up ? 10 : -10)); return st.target + ' W';
   };
   const power = d => { setTarget(st.target + d); return st.target + ' W'; };
@@ -4481,12 +4500,17 @@ if (new URLSearchParams(location.search).get('trainer') === 'pretend') import('.
 {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, btn = $('voice');
   // a gear by number: "gear four", "gear 4", "fourth gear", or just "four" or "4" said alone
-  const NUM = { one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
-    first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12 };
-  const GEAR_SAID = new RegExp('\\bgears? (?:number |to |too |into )?(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b|\\bgear (to|too|for)\\s*$'
-    + '|\\b(\\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) gear\\b'
-    + '|^\\s*(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[.!]?\\s*$');
-  const gearSaid = m => { const w = m[1] || m[2] || m[3] || m[4], n = NUM[w] || parseInt(w, 10); if (bike.point && n >= 1 && n <= GEARS) setGear(n); };
+  const numbers = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four'.split(' ');
+  const ordinals = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second twenty-third twenty-fourth'.split(' ');
+  const spoken = words => words.slice().reverse().join('|').replaceAll('-', '[ -]'); // try “twenty four” before “twenty”
+  const number = `\\d{1,2}|${spoken(numbers)}`;
+  const GEAR_SAID = new RegExp(`\\bgears? (?:number |to |too |into )?(${number})\\b|\\bgear (to|too|for)\\s*$`
+    + `|\\b(\\d{1,2}(?:st|nd|rd|th)|${spoken(ordinals)}) gear\\b|^\\s*(${number})[.!]?\\s*$`);
+  const gearSaid = m => {
+    const word = (m[1] || m[2] || m[3] || m[4]).replace(' ', '-');
+    const n = parseInt(word, 10) || numbers.indexOf(word) + 1 || ordinals.indexOf(word) + 1 || ({ to: 2, too: 2, for: 4 })[word];
+    if (bike.point && n >= 1 && n <= GEARS) setGear(n);
+  };
   // With no trainer taking the gradient there are no gears or hills to change, so up and down, harder and easier move your power instead (as the handlebar buttons do)
   const shift = d => { if (bike.point || wo.on) setGear(GEAR + d); else setTarget(st.target + d * 20); };
   const shifted = () => wo.on ? efforted() : bike.point ? 'Gear ' + GEAR : 'Power ' + Math.round(st.target) + ' W';
@@ -4539,7 +4563,7 @@ if (new URLSearchParams(location.search).get('trainer') === 'pretend') import('.
       for (let i = e.resultIndex; i < e.results.length; i++) {
         if (done.has(i)) continue;                           // this thing said has been acted on already; the browser is only refining it
         const heard = e.results[i][0].transcript.toLowerCase(), hit = WORDS.find(w => w[0].test(heard));
-        if (hit && hit[0] === GEAR_SAID && !e.results[i].isFinal && /\b(gears?|to|too|for|into|number)\s*$/.test(heard)) continue;   // "gear to…" may yet become "gear to five": wait for the end
+        if (hit && hit[0] === GEAR_SAID && !e.results[i].isFinal && /\b(gears?|to|too|for|into|number|twenty|20)\s*$/.test(heard)) continue;   // "gear to…" may yet become "gear to five": wait for the end
         if (hit) { done.add(i); hit[2](heard.match(hit[0])); label('Voice: ' + (typeof hit[1] === 'function' ? hit[1]() : hit[1])); }
       }
     };
@@ -5679,7 +5703,7 @@ if (SCENERY !== null) { setClean(true); st.target = st.power = 90; if (SCENERY =
 // Descents count half, and above 54 km/h the rider feathers the brakes, so speed does not run away downhill.
 const physics = (v, climb, dt) => {
   const slope = climb > 0 ? climb : climb * 0.5, brake = v > 15 ? MASS * 0.5 * (v - 15) : 0;
-  const force = st.power / Math.max(v, 2) - MASS * 9.81 * (slope + 0.004) - 0.5 * 1.2 * 0.32 * v * v - brake;
+  const force = st.power / Math.max(v, 2) - MASS * 9.81 * (slope + ROLLING) - DRAG * v * v - brake;
   return Math.max(0.5, v + force / MASS * dt);
 };
 
@@ -5804,7 +5828,7 @@ function tick() {
     }
     drawWork();
     { const b = hrNow(), c = cadNow(); $('h-hr').hidden = !hrm.dev; if (hrm.dev) $('h-bpm').textContent = b || '–'; $('h-cad').hidden = c === null; if (c !== null) $('h-rpm').textContent = Math.round(c); }
-    stepAuto(); drawPanels();
+    drawAuto(); drawPanels();
     $('h-gear').hidden = $('gearrow').hidden = $('hills').hidden = !bike.point || wo.on; // gears and hills only mean something while a trainer is taking the gradient
     $('h-pacer').hidden = !pacer.on; if (pacer.on) $('h-gap').textContent = gapText();
     $('h-ghost').hidden = !ghost.on; if (ghost.on) $('h-ggap').textContent = ghostGapText();

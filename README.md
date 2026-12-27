@@ -56,7 +56,8 @@ If the trainer disconnects or sends no power for five seconds, the bike coasts a
 ## What's in it
 
 - **Hills:** the trainer feels half of each slope to begin with. Change it in Settings, from off to 100 %.
-- **Gears:** twelve virtual gears. **Auto gears** picks an easier one below 60 rpm and a harder one above 90; both numbers can be changed. It is off until you turn it on, and the trainer has to report cadence.
+- **Gears:** 24 sequential ratios from 1.00:1 (34 × 34) to 4.55:1 (50 × 11). Leave the physical bike in a straight chainline near 2.5:1, for example 50 × 20. Gear 15 is neutral. Shift down with `,` and up with `.` or say “gear twenty-four”. The trainer estimates crank load from the slope, ratio and cadence (80 rpm if unavailable). This simulates gearing through resistance, not a mechanical shift. Your power still determines your speed. During workouts the shift buttons adjust intensity instead.
+- **Auto gears:** optional, off by default. Shifts down below 60 rpm and up above 90 rpm while pedalling. Adjust both thresholds in Settings. It responds sooner when cadence drops on climbs or rises on descents, waits four seconds between shifts, and leaves a manual choice alone for ten seconds. Requires trainer cadence.
 - **Mini-map:** the lap so far in gold, and where you are. It can be turned off in Settings.
 - **Height profile:** the whole lap or the next 5 km, with climbs coloured green from 2 %, yellow from 4 %, orange from 7 % and red from 10 %. It can be turned off in Settings.
 - **Workouts:** twelve built-in sessions, including a ramp test that finds your FTP, or your own `.zwo`, `.erg` or `.mrc` file. A trainer with power control holds each target for you.

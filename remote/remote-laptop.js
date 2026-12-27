@@ -40,7 +40,7 @@
   $('rm-close').onclick = closeCode;
   if ($('c')) $('c').addEventListener('click', closeCode);
   const show = t => { if (ride().toast) ride().toast(t); };   // each tap is confirmed with the ride's own toast
-  const state = () => ({ gear: +(($('gval') || {}).textContent || '').replace(/\D/g, '') || null, trainer: !!(ride().bike && ride().bike.point),
+  const state = () => ({ gear: ride().gear(), gearCount: ride().gearCount, trainer: !!(ride().bike && ride().bike.point),
     weather: (document.querySelector('#wx .on') || {}).textContent || '', weathers: [...document.querySelectorAll('#wx button')].map(b => [b.dataset.w, b.textContent]),
     pacer: ride().pacer.on ? ride().pacer.watts : 0, watts: ride().pacer.watts, wait: !!ride().pacer.wait, stopped: !!ride().stopped,
     snd: ride().snd ? { world: ride().snd.world, music: ride().snd.music, wv: Math.round(ride().snd.wv * 100), mv: Math.round(ride().snd.mv * 100) } : null,
