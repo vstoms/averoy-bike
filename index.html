@@ -19,17 +19,21 @@
   #loading q { font: italic 400 clamp(24px, 3.6vw, 44px)/1.25 Georgia, "Times New Roman", serif; letter-spacing: 0; text-transform: none; color: #f1e6d2; max-width: 20em; quotes: "\201C" "\201D"; }
   #loading cite { font-style: normal; font-size: 11px; letter-spacing: .2em; color: #cdb99a; }
   #loading small { font-size: 10px; letter-spacing: .18em; opacity: .55; margin-top: 26px; animation: loadpulse 2.6s ease-in-out infinite; }
-  #way { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 14px; }
-  #way[hidden] { display: none; }
+  #loading { overflow-y: auto; }
+  #loading .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; order: 1; }
+  #loading .choices[hidden] { display: none; }
+  #start-mode { width: min(460px, 100%); }
+  #start-note { flex-basis: 100%; max-width: 36em; margin: 0; min-height: 1.5em; font-size: 13px; line-height: 1.5; letter-spacing: .02em; text-transform: none; color: #f1e6d2; }
   #loading #offline { order: 3; font-size: 12px; opacity: .6; animation: none; }
   #loading #offline[hidden] { display: none; }
   /* while it is asking: the question above the buttons, easy to read, and no progress line yet */
-  #way:not([hidden]) { order: 1; margin-top: 0; }
-  #way:not([hidden]) ~ #loadmsg { font-size: 12px; opacity: .9; animation: none; }
-  #way:not([hidden]) ~ #loadbar { display: none; }
-  #way button { font: inherit; letter-spacing: .04em; text-transform: none; font-size: 15px; min-width: 190px; padding: 13px 20px; border-radius: 14px; border: 1px solid rgba(205,185,154,.45); background: rgba(205,185,154,.08); color: #f1e6d2; cursor: pointer; }
-  #way button small { display: block; margin-top: 5px; font-size: 12px; letter-spacing: .02em; opacity: .75; animation: none; }
-  #way button:is(:hover, :focus-visible) { background: rgba(255,207,143,.2); border-color: #ffcf8f; outline: none; }
+  .choices:not([hidden]) ~ #loadmsg { font-size: 12px; opacity: .9; animation: none; }
+  .choices:not([hidden]) ~ #loadbar { display: none; }
+  #loading .choices button { font: inherit; letter-spacing: .04em; text-transform: none; font-size: 15px; min-width: 190px; padding: 13px 20px; border-radius: 14px; border: 1px solid rgba(205,185,154,.45); background: rgba(205,185,154,.08); color: #f1e6d2; cursor: pointer; }
+  #loading .choices button small { display: block; margin-top: 5px; font-size: 12px; letter-spacing: .02em; opacity: .75; animation: none; }
+  #loading .choices button:enabled:is(:hover, :focus-visible) { background: rgba(255,207,143,.2); border-color: #ffcf8f; outline: none; }
+  #loading .choices button:disabled { opacity: .5; cursor: default; }
+  @media (max-height: 440px) { #loading:has(.choices:not([hidden])) :is(q,cite) { display: none; } }
   /* a hairline that fills while the quote is up, so it is plain the ride is on its way */
   #loadbar { width: 132px; height: 1px; background: rgba(205,185,154,.22); overflow: hidden; margin-top: -6px; }
   #loadbar b { display: block; height: 100%; background: #cdb99a; transform-origin: left; transform: scaleX(0); animation: loadfill var(--t, 5s) cubic-bezier(.3,.1,.5,1) forwards; }
@@ -491,7 +495,18 @@
   <span role="status">A new version is available</span>
   <div><button data-update-now>Update now</button><button data-update-later>After my ride</button></div>
 </div>
-<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite><div id="way" role="group" aria-labelledby="loadmsg" hidden><button data-way="kvernes">Kvernes first<small>Clockwise</small></button><button data-way="karvag">Kårvåg first<small>Anticlockwise</small></button></div><small id="loadmsg">Building the ride…</small><small id="offline" hidden>Saved on this computer · works without internet</small><i id="loadbar"><b></b></i></div></div>
+<div id="loading"><div><q id="quote"></q><cite id="quoteby"></cite>
+  <div id="way" class="choices" role="group" aria-labelledby="loadmsg" hidden>
+    <button data-way="kvernes">Kvernes first<small>Clockwise</small></button>
+    <button data-way="karvag">Kårvåg first<small>Anticlockwise</small></button>
+  </div>
+  <div id="start-mode" class="choices" role="group" aria-labelledby="loadmsg" hidden>
+    <button id="start-trainer"><span id="start-trainer-label">Connect trainer</span><small>Bluetooth · your power</small></button>
+    <button id="start-demo">Ride demo<small>No trainer · simulated power</small></button>
+    <p id="start-note" role="status"></p>
+  </div>
+  <small id="loadmsg">Building the ride…</small><small id="offline" hidden>Saved on this computer · works without internet</small><i id="loadbar"><b></b></i>
+</div></div>
 <script>
 document.getElementById('loadmsg').textContent = 'Building Averøya…';
 </script>
@@ -836,12 +851,15 @@ const { saveOffline, newestVersion } = offlineSettings({
    Asked on the loading screen, before the road is laid. ?dir=kvernes or ?dir=karvag answers it in the address; ?ride and the
    camera modes go the usual way. When the page reloads itself after losing the graphics, it carries on the way you were going. */
 const WAY_KEY = 'golden-hour-ride-way', WAY_KEEP = 'golden-hour-ride-way-keep';
+let askRideMode = false;
 const REVERSE = await (async () => {
   const q = new URLSearchParams(location.search), ways = ['kvernes', 'karvag'];
   let last = null, keep = false;
   try { last = localStorage.getItem(WAY_KEY); keep = !!sessionStorage.getItem(WAY_KEEP); sessionStorage.removeItem(WAY_KEEP); } catch {}
   if (!ways.includes(last)) last = ways[0];
   await newestVersion();
+  // A direction link still asks about the bike. Preserve unattended demos, captures and graphics recovery.
+  askRideMode = !keep && !['ride', 'scenery', 'still'].some(k => q.has(k)) && q.get('trainer') !== 'pretend';
   if (ways.includes(q.get('dir'))) return q.get('dir') === 'karvag';
   if (keep) return last === 'karvag';
   if (['ride', 'scenery', 'still'].some(k => q.has(k))) return false;
@@ -4065,7 +4083,7 @@ async function useTrainer(dev) {
   dev.addEventListener('gattserverdisconnected', () => {
     bike.link.abort(); clearInterval(bike.timer); bike.dev = bike.point = bike.ctl = null;
     bike.stale = true; coast(); btLabel();
-    rejoin(dev);
+    if (!askRideMode) rejoin(dev);
   }, { signal });
   // a trainer that leaves crank turns out of its power messages may still give cadence in its FTMS ones, or a Tacx in its FE-C ones
   for (const [service, name, cadence] of [[FTMS, FTMS_BIKE, bikeDataCadence], [FEC, FEC_SAY, fecCadence]]) try {
@@ -4137,6 +4155,60 @@ const whyNot = err => {
   return "Couldn't connect. Close Zwift or any other app using it, then try again";
 };
 $('h-power').addEventListener('click', () => { if ($('h-power').classList.contains('idle')) setDevices(true); });
+// Keep the picker in the click handler: Web Bluetooth requires a user gesture.
+async function pickTrainer(status) {
+  status.textContent = 'Pick your trainer from the list, then press Pair';
+  const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: ['cycling_power'] }, { services: [FTMS] }, { services: [FEC] }, { namePrefix: 'Fortius' }], optionalServices: ['cycling_power', FTMS, FEC] });
+  status.textContent = 'Connecting…';
+  if (bike.dev && bike.dev !== dev) { const old = bike.dev; bike.known = dev; try { old.gatt.disconnect(); } catch {} }
+  await useTrainer(dev);
+}
+
+async function chooseRideMode() {
+  const box = $('start-mode'), connect = $('start-trainer'), demo = $('start-demo'), note = $('start-note');
+  const msg = $('loadmsg'), before = msg.textContent;
+  const bluetooth = navigator.bluetooth;
+  let previous = bluetooth?.getDevices && lastTrainer();
+  msg.textContent = 'How would you like to ride?';
+  box.hidden = false;
+  if (!bluetooth?.requestDevice) {
+    connect.disabled = true;
+    note.textContent = isSecureContext ? 'Bluetooth needs a supported browser such as Chrome or Edge. You can still ride the demo.' : 'Bluetooth needs HTTPS or localhost. You can still ride the demo.';
+  } else if (previous) {
+    $('start-trainer-label').textContent = 'Reconnect trainer';
+    note.textContent = previous.name || 'Use your last trainer';
+  } else note.textContent = 'Wake your trainer by turning the pedals.';
+  (connect.disabled ? demo : connect).focus();
+  await new Promise(start => {
+    demo.onclick = () => {
+      bike.stale = false; btLabel();
+      applyPower(220); st.power = st.target;
+      start();
+    };
+    connect.onclick = async () => {
+      connect.disabled = demo.disabled = true;
+      try {
+        if (previous) {
+          note.textContent = 'Reconnecting…';
+          const dev = (await knownTrainers()).find(d => d.id === previous.id);
+          if (!dev) throw new Error('not remembered');
+          await useTrainer(dev);
+        } else await pickTrainer(note);
+        if (!bike.dev) throw new Error('disconnected');
+        start();
+      } catch (err) {
+        // A failed reconnect needs another click, not a picker after a long await.
+        note.textContent = previous ? 'Could not reconnect. Choose a trainer or ride the demo.' : whyNot(err);
+        previous = null; $('start-trainer-label').textContent = 'Connect trainer';
+        connect.disabled = demo.disabled = false;
+        connect.focus();
+      }
+    };
+  });
+  askRideMode = false;
+  box.hidden = true; msg.textContent = before;
+}
+
 $('bt').addEventListener('click', async () => {
   if (!navigator.bluetooth) { $('ds-trainer').textContent = 'Needs Chrome or Edge'; return; }
   if (bike.busyJoin) return;
@@ -4150,11 +4222,7 @@ $('bt').addEventListener('click', async () => {
     }
     // nothing remembered, or it did not answer: show the browser's list of trainers nearby
     btLabel();
-    $('ds-trainer').textContent = 'Pick your trainer from the list, then press Pair';   // the browser's own box opens next; we cannot restyle it, only introduce it
-    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: ['cycling_power'] }, { services: [FTMS] }, { services: [FEC] }, { namePrefix: 'Fortius' }], optionalServices: ['cycling_power', FTMS, FEC] });
-    $('ds-trainer').textContent = 'Connecting…';
-    if (bike.dev && bike.dev !== dev) { const old = bike.dev; bike.known = dev; try { old.gatt.disconnect(); } catch {} }
-    await useTrainer(dev);
+    await pickTrainer($('ds-trainer'));
   } catch (err) {
     if (!bike.dev) { clearInterval(bike.timer); bike.point = null; }
     btLabel();
@@ -4172,7 +4240,7 @@ const REJOIN_KEY = 'golden-hour-ride-rejoin';
 addEventListener('pagehide', () => { try { if (bike.dev) sessionStorage.setItem(REJOIN_KEY, Date.now()); if (hrm.dev) sessionStorage.setItem(REJOIN_KEY + '-hr', Date.now()); } catch {} });
 const rejoined = (async () => {
   let t = 0; try { t = +sessionStorage.getItem(REJOIN_KEY); sessionStorage.removeItem(REJOIN_KEY); } catch {}
-  if (!t || Date.now() - t > 120000 || !navigator.bluetooth) return;
+  if (askRideMode || !t || Date.now() - t > 120000 || !navigator.bluetooth) return;
   const ask = () => { btLabel(); setDevices(true); $('ds-trainer').textContent = 'Press Reconnect to carry on'; };
   if (!navigator.bluetooth.getDevices) { ask(); return; }
   bike.busyJoin = true; $('ds-trainer').textContent = 'Reconnecting…'; $('devlabel').textContent = 'Reconnecting bike…';
@@ -4186,7 +4254,7 @@ const rejoined = (async () => {
   } finally { bike.busyJoin = false; }
   if (bike.dev) btLabel(); else ask();
 })();
-rejoined.catch(() => {}).then(() => { let t = 0; try { t = +sessionStorage.getItem(REJOIN_KEY + '-hr'); sessionStorage.removeItem(REJOIN_KEY + '-hr'); } catch {} if (t && Date.now() - t < 120000 && navigator.bluetooth) strapAgain(); });      // then the heart rate strap, quietly
+rejoined.catch(() => {}).then(() => { let t = 0; try { t = +sessionStorage.getItem(REJOIN_KEY + '-hr'); sessionStorage.removeItem(REJOIN_KEY + '-hr'); } catch {} if (!askRideMode && t && Date.now() - t < 120000 && navigator.bluetooth) strapAgain(); });      // then the heart rate strap, quietly
 st.rejoinKey = REJOIN_KEY;
 
 /* ---------- handlebar controller (Bluetooth) ----------
@@ -5466,7 +5534,6 @@ const drawPanels = (() => {
   st.stream = sv; st.setStream = (on, name) => { sv.on = !!on; if (name !== undefined) { sv.name = String(name).slice(0, 24); $('sname').value = sv.name; } apply(); };
 }
 
-try { if (SCENERY === null && !new URLSearchParams(location.search).has('ride') && !localStorage.getItem('golden-hour-ride-welcomed')) { localStorage.setItem('golden-hour-ride-welcomed', '1'); setDevices(true); } } catch {}
 let scene_t = 0, scene_i = 0;
 // The alpine film: weather that follows the road, lap by lap. Sun; cloud and rain in the valley; then on the third lap it turns cold,
 // starts to snow halfway round and settles; and at last the sun comes out on the fresh snow. [lap it starts at, weather]
@@ -5709,10 +5776,15 @@ const physics = (v, climb, dt) => {
 
 /* ---------- ride together: friends on the same road, by a private link (together.js) ---------- */
 if (AVEROYA) {
-  passW.build(LAID, LEN, LANE);
+  const building = passW.build(LAID, LEN, LANE);
   st.world = passW;
   // Use the terrain depth buffer so riders disappear behind bends and crests.
   for (const rider of locals) passW.kit.scene.add(rider.rig);
+  // Build in parallel with pairing, but don't start the clock, physics or recording yet.
+  if (askRideMode) {
+    await Promise.all([building, chooseRideMode()]);
+    st.newRide();
+  }
 }
 if (!GAME && !PORT && !AVEROYA && SCENERY === null && !STILL) st.group = createTogether({ st, at, mkPose, LEN, LANE, THREE, scene, camera, buildRider, toast, physics, merge: mergeGeometries, touch: TOUCH,
   lanes: GRAVEL ? [1.7, 0.85] : [0.9, 1.7], cad: cadNow, pacerGap: () => pacer.on ? pacer.gap : null, bike: () => bike.dev, devices: setDevices,

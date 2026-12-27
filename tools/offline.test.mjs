@@ -40,6 +40,7 @@ test('one visit is enough to ride with no internet, and an update fetches only w
   await page.goto(url);
   await page.click('[data-way="karvag"]');
   assert.equal(await page.locator('#offline').isVisible(), false, 'nothing is saved yet');
+  await page.click('#start-demo');
   await riding(page);
   await page.waitForFunction(() => /without internet/.test(document.getElementById('toast').textContent), null, { timeout: 60000 });
   const small = ['sw.js', 'workouts.js', 'together.js'];      // the page asks for the last two with ?v=, which the browser counts as other files
@@ -62,6 +63,7 @@ test('one visit is enough to ride with no internet, and an update fetches only w
   await page.goto(url);
   await page.locator('#offline').waitFor({ state: 'visible' });
   await page.click('[data-way="kvernes"]');
+  await page.click('#start-demo');
   await riding(page);
   await page.waitForFunction(() => ride.dist > 5);
   const sizes = await page.evaluate(() => Promise.all(['sea', 'music-golden'].map(n => fetch(`assets/sound/${n}.mp3`).then(r => r.arrayBuffer()).then(b => b.byteLength))));
@@ -104,7 +106,7 @@ test('About clears only the offline ride and can save it again; Update now downl
   up = true; build();
   const fresh = await browser.newContext({ viewport: { width: 960, height: 540 } });
   const page = await fresh.newPage();
-  await page.goto(url); await page.click('[data-way="kvernes"]');
+  await page.goto(url); await page.click('[data-way="kvernes"]'); await page.click('#start-demo');
   await riding(page);
   await page.waitForFunction(() => document.getElementById('cache-status').classList.contains('saved'));
   await page.click('#menubtn'); await page.click('#about');

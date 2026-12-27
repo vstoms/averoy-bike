@@ -31,7 +31,7 @@ const SHOTS = {
 const st = await studio();
 async function film(name) {
   const o = SHOTS[name], hud = !!o.hud;
-  const page = await st.open(`?dir=${o.dir || 'kvernes'}${hud ? '&trainer=pretend' : ''}`, { scale: hud ? 2 : 1 });
+  const page = await st.open(`?ride&dir=${o.dir || 'kvernes'}${hud ? '&trainer=pretend' : ''}`, { scale: hud ? 2 : 1 });
   await st.ready(page);
   if (hud) await page.waitForFunction(() => ride.trainer && ride.hr());
   await page.addStyleTag({ content: '#credit, #toast, #lapsay { display: none !important } * { cursor: none !important }' });

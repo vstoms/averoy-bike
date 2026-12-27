@@ -36,7 +36,9 @@ When a new version is ready, **After my ride** keeps the current ride going. You
 
 ## Connect your trainer
 
-Press **Connect bike** and choose your trainer from the list.
+Choose your direction, then select **Connect trainer** to pair a Bluetooth trainer or **Ride demo** to start without one. The ride clock, distance and recording wait for your choice. If the browser remembers your trainer, **Reconnect trainer** lets you reuse it. Cancelling or failing to connect leaves the demo available.
+
+In the demo, power starts at 220 W. Use ↑ and ↓ to adjust it, or press **Connect bike** to pair a trainer later.
 
 | Trainer | What you get |
 | --- | --- |
@@ -49,7 +51,7 @@ Press **Connect bike** and choose your trainer from the list.
 
 FortiusANT's connection, Tacx FE-C and Wahoo's own messages have so far been tested only with simulated trainers. ANT+ without Bluetooth is not supported.
 
-A Bluetooth heart rate strap can be connected in the same place. The last trainer is remembered, and a dropped connection is retried.
+A Bluetooth heart rate strap can be connected under **Connect bike**. The last trainer is remembered, and a dropped connection is retried.
 
 If the trainer disconnects or sends no power for five seconds, the bike coasts and the workout pauses. Check the warning under average watts or open the bike menu. The workout resumes when power readings and pedalling return, unless you paused it yourself. A reading of 0 W still counts as a connection.
 
