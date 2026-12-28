@@ -605,13 +605,30 @@ renderer.toneMappingExposure = 0.33;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
-$('c').addEventListener('webglcontextlost', e => {
-  e.preventDefault(); console.warn('ride: graphics context lost');
+// Both WebGL canvases can be lost together. Freeze once and hand the recording
+// to this tab's reload, without serializing a long ride on every frame.
+let graphicsLost = false, checkpoint = null, recovery = history.state?.averoyaRide;
+addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  if (graphicsLost) return;
+  graphicsLost = true;
   const b = document.createElement('div'); b.id = 'lost'; b.textContent = 'Graphics were reset by the browser. Reloading…';
-  b.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,9,8,.8);letter-spacing:.1em;font-size:13px';
+  b.style.cssText = 'position:fixed;inset:0;z-index:1000;display:grid;place-content:center;gap:12px;background:rgba(10,9,8,.8);letter-spacing:.1em;font-size:13px';
   document.body.append(b);
+  if (checkpoint) {
+    try { history.replaceState({ ...history.state, averoyaRide: checkpoint() }, ''); }
+    catch {
+      // Never discard the only copy if the browser refused the checkpoint.
+      stopRide();
+      b.textContent = 'Graphics reset. Could not save the ride for reload.';
+      if (st.track.length >= 2) b.append($('download-ride'));
+      const reload = document.createElement('button');
+      reload.textContent = 'End ride and reload'; reload.onclick = () => location.reload(); b.append(reload);
+      return;
+    }
+  }
   setTimeout(() => location.reload(), 1500);
-});
+}, true);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.05, 9000);
@@ -850,18 +867,18 @@ const { saveOffline, newestVersion } = offlineSettings({
 /* ---------- which way round ----------
    Asked on the loading screen, before the road is laid. ?dir=kvernes or ?dir=karvag answers it in the address; ?ride and the
    camera modes go the usual way. When the page reloads itself after losing the graphics, it carries on the way you were going. */
-const WAY_KEY = 'golden-hour-ride-way', WAY_KEEP = 'golden-hour-ride-way-keep';
+const WAY_KEY = 'golden-hour-ride-way';
 let askRideMode = false;
 const REVERSE = await (async () => {
   const q = new URLSearchParams(location.search), ways = ['kvernes', 'karvag'];
-  let last = null, keep = false;
-  try { last = localStorage.getItem(WAY_KEY); keep = !!sessionStorage.getItem(WAY_KEEP); sessionStorage.removeItem(WAY_KEEP); } catch {}
+  let last = null;
+  try { last = localStorage.getItem(WAY_KEY); } catch {}
   if (!ways.includes(last)) last = ways[0];
   await newestVersion();
   // A direction link still asks about the bike. Preserve unattended demos, captures and graphics recovery.
-  askRideMode = !keep && !['ride', 'scenery', 'still'].some(k => q.has(k)) && q.get('trainer') !== 'pretend';
+  if (recovery) return recovery.reverse;
+  askRideMode = !['ride', 'scenery', 'still'].some(k => q.has(k)) && q.get('trainer') !== 'pretend';
   if (ways.includes(q.get('dir'))) return q.get('dir') === 'karvag';
-  if (keep) return last === 'karvag';
   if (['ride', 'scenery', 'still'].some(k => q.has(k))) return false;
   const box = $('way'), msg = $('loadmsg'), before = msg.textContent;
   msg.textContent = 'Which way round?'; box.hidden = false;
@@ -872,7 +889,6 @@ const REVERSE = await (async () => {
   await new Promise(r => setTimeout(r, 50));                // let the answer show before the building starts
   return way === 'karvag';
 })();
-addEventListener('webglcontextlost', () => { try { localStorage.setItem(WAY_KEY, REVERSE ? 'karvag' : 'kvernes'); sessionStorage.setItem(WAY_KEEP, '1'); } catch {} }, true);
 
 /* ---------- the road line ---------- */
 const ctrl = [];
@@ -4237,10 +4253,12 @@ setHills(HILLS * 100);
 // connected; and as the next page arrives, go straight back to it, with no click where the browser allows that. Where it
 // does not, Connect bike opens with one Reconnect button to press.
 const REJOIN_KEY = 'golden-hour-ride-rejoin';
+if (recovery?.trainer) { bike.stale = true; coast(); btLabel(); }
 addEventListener('pagehide', () => { try { if (bike.dev) sessionStorage.setItem(REJOIN_KEY, Date.now()); if (hrm.dev) sessionStorage.setItem(REJOIN_KEY + '-hr', Date.now()); } catch {} });
 const rejoined = (async () => {
   let t = 0; try { t = +sessionStorage.getItem(REJOIN_KEY); sessionStorage.removeItem(REJOIN_KEY); } catch {}
-  if (askRideMode || !t || Date.now() - t > 120000 || !navigator.bluetooth) return;
+  if (askRideMode || !navigator.bluetooth || (recovery ? !recovery.trainer : !t || Date.now() - t > 120000)) return;
+  if (new URLSearchParams(location.search).get('trainer') === 'pretend') return;
   const ask = () => { btLabel(); setDevices(true); $('ds-trainer').textContent = 'Press Reconnect to carry on'; };
   if (!navigator.bluetooth.getDevices) { ask(); return; }
   bike.busyJoin = true; $('ds-trainer').textContent = 'Reconnecting…'; $('devlabel').textContent = 'Reconnecting bike…';
@@ -4423,29 +4441,36 @@ try { wo.beep = localStorage.getItem(BEEP_KEY) !== 'off'; } catch { wo.beep = tr
 
 function workStart(w) {
   if (st.stopped) resumeRide();
-  if (st.time < 300) { if (st.newRide) st.newRide(); st.dist = st.time = st.work = st.climb = 0; st.track = []; st.sampled = -1; stravaReset(); }      // hardly begun: the workout is the ride. Further in, it joins the ride you are on
+  if (st.time < 300) { if (st.newRide) st.newRide(); st.dist = st.time = st.work = st.climb = 0; st.track = []; st.sampled = -1; st.ghostReset(); stravaReset(); }      // hardly begun: the workout is the ride. Further in, it joins the ride you are on
   else for (const p of st.track) p[9] = -1;
   wo.had = !!bike.dev || bike.stale;
-  Object.assign(wo, { w, t: 0, on: true, bias: 1, give: pedalling() ? 1 : 0, hold: trainerLost(), eased: false, paused: false, i: -1, log: [], lastLog: -1, stall: 0, idle: 0, ready: 0, beeped: 0, cue: 0, ftp: 0, at: performance.now(), say: '', sayTo: 0, trace: [] });
-  $('work').hidden = false; document.body.classList.add('work'); $('wo-use').hidden = true; $('wo-less').hidden = $('wo-more').hidden = $('wo-bias').hidden = $('wo-pause').hidden = $('wo-skip').hidden = false; $('wo-end').textContent = 'End workout'; $('wo-pause').textContent = 'Pause';
+  Object.assign(wo, { w, t: 0, on: true, bias: 1, give: pedalling() ? 1 : 0, hold: trainerLost(), eased: false, paused: false, i: -1, log: [], lastLog: -1, stall: 0, idle: 0, ready: 0, beeped: 0, cue: 0, ftp: 0, say: '', sayTo: 0, trace: [] });
+  showWorkout();
   setWorkouts(false); setMenu(false); setDevices(false); startAudio();
   if (!wo.had) workSay('No trainer connected: use ↑ and ↓ to ride to the target', 8); else if (bike.dev && (!bike.point || !bike.erg)) workSay('Your trainer cannot hold a power here. Ride to the target yourself', 8);
   drawWork();
 }
+function showWorkout() {
+  $('work').hidden = false; document.body.classList.add('work');
+  $('wo-use').hidden = !wo.ftp;
+  if (wo.ftp) $('wo-use').textContent = `Use ${wo.ftp} W`;
+  $('wo-less').hidden = $('wo-more').hidden = $('wo-bias').hidden = $('wo-pause').hidden = $('wo-skip').hidden = !wo.on;
+  $('wo-end').textContent = wo.on ? 'End workout' : 'Close';
+  $('wo-pause').textContent = wo.paused ? 'Carry on' : 'Pause';
+}
 function workFinish(why) {
   wo.on = false; wo.ended = why; wo.hold = wo.eased = false; bike.at = 0;
-  if (wo.w.test === 'ramp' && why !== 'ended') { const f = WK.rampFTP(wo.log); if (f >= 60) { wo.ftp = f; $('wo-use').textContent = `Use ${f} W`; $('wo-use').hidden = false; } }
-  $('wo-less').hidden = $('wo-more').hidden = $('wo-bias').hidden = $('wo-pause').hidden = $('wo-skip').hidden = true; $('wo-end').textContent = 'Close';
-  if (why === 'ended') { $('work').hidden = true; document.body.classList.remove('work'); toast('Workout ended. The road is yours'); } else beep(1320, 0.5);
+  if (wo.w.test === 'ramp' && why !== 'ended') { const f = WK.rampFTP(wo.log); if (f >= 60) wo.ftp = f; }
+  if (why === 'ended') { workHide(); toast('Workout ended. The road is yours'); } else { showWorkout(); beep(1320, 0.5); }
   drawWork();
 }
 const workHide = () => { $('work').hidden = true; document.body.classList.remove('work'); };
 const workClear = () => { wo.on = false; wo.w = null; wo.log = []; wo.ftp = 0; bike.at = 0; workHide(); };
 const workSkip = () => { const p = wo.on && WK.where(wo.w, wo.t); if (p) { wo.t = p.from + p.step.s; wo.beeped = 0; bike.at = Math.min(bike.at, performance.now() - 1000); } };
 
-function stepWorkout() {
+function stepWorkout(dt) {
   if (!wo.on) return;
-  const now = performance.now(), dt = Math.min(1, (now - wo.at) / 1000); wo.at = now;      // the real clock, so a slow computer does not make the intervals longer
+  const now = performance.now();
   const going = pedalling(), can = ergWatts() !== null, cad = cadNow();
   // stopped pedalling: the clock waits, and the trainer goes light so that starting again is easy
   wo.idle = going ? 0 : wo.idle + dt; if (wo.idle > 2.5 || (!wo.t && !going)) wo.hold = true; else if (going && wo.hold) { wo.hold = false; wo.give = 0; wo.stall = 0; }
@@ -4529,34 +4554,36 @@ st.wo = wo; st.workStart = workStart; st.WK = WK; st.setFTP = setFTP; st.cad = c
 if (new URLSearchParams(location.search).get('trainer') === 'pretend') import('./tools/pretend-trainer.js').then(async m => { const keep = [TRAINER_KEY, HR_KEY].map(k => [k, localStorage.getItem(k)]); window.pretend = m.pretend({ erg: !new URLSearchParams(location.search).has('noerg'), ftmsOnly: new URLSearchParams(location.search).has('ftmsonly'), fecOnly: new URLSearchParams(location.search).has('fecOnly'), kind: new URLSearchParams(location.search).get('kind') }); await useTrainer(window.pretend.trainer); await useStrap(window.pretend.strap); for (const [k, v] of keep) v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); btLabel(); hrLabel(); }).catch(err => console.warn('no pretend trainer', err));
 
 /* ---------- ride log: distance ridden, kept in this browser (localStorage) ---------- */
+let rideStart = recovery?.rideStart ?? new Date().toISOString();
 {
   const KEY = 'golden-hour-ride-log', MIN = 100;         // rides under 100 m are not kept
   const load = () => { try { const a = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(a) ? a : []; } catch { return []; } };
-  const ride = { t: new Date().toISOString(), c: RIDE_ID, m: 0, s: 0 };
-  let last = performance.now(), ok = true;
+  let ok = true;
+  const entries = () => {
+    const all = load().filter(r => r.t !== rideStart);
+    if (st.dist >= MIN) all.push({ t: rideStart, c: RIDE_ID, m: Math.round(st.dist), s: Math.round(st.time) });
+    return all;
+  };
   const save = () => {
-    const now = performance.now();
-    if (!document.hidden && !st.stopped) ride.s += Math.min(10, (now - last) / 1000);
-    last = now; ride.m = Math.round(st.dist);
-    if (ride.m < MIN) return;
-    const all = load().filter(r => r.t !== ride.t); all.push({ ...ride, s: Math.round(ride.s) });
+    if (st.dist < MIN) return;
+    const all = entries();
     try { localStorage.setItem(KEY, JSON.stringify(all.slice(-300))); ok = true; } catch { ok = false; }
   };
   st.saveRide = save;
-  st.newRide = () => { save(); ride.t = new Date().toISOString(); ride.s = 0; ride.m = 0; last = performance.now(); };   // the ride so far stays in the log; a new entry begins
+  st.newRide = () => { save(); rideStart = new Date().toISOString(); };
   const km = m => (m / 1000).toFixed(m < 99950 ? 1 : 0), box = $('log'), btn = $('logbtn');
   const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const mins = s => s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
   const draw = () => {
-    const all = load().filter(r => r.t !== ride.t); if (st.dist >= MIN) all.push({ ...ride, m: Math.round(st.dist) });
+    const all = entries();
     const today = new Date().toDateString(), sum = f => all.filter(f).reduce((a, r) => a + r.m, 0);
-    const rows = all.slice(-10).reverse().map(r => `<tr><td>${day(r.t)}</td><td class="muted">${r.c === 'leckhampton' ? 'Leckhampton' : 'Alps'}</td><td class="muted">${mins(r.s)}</td><td>${km(r.m)} km</td></tr>`).join('');
+    const rows = all.slice(-10).reverse().map(r => `<tr><td>${day(r.t)}</td><td class="muted">${r.c === 'averoya' ? 'Averøya' : r.c === 'leckhampton' ? 'Leckhampton' : 'Alps'}</td><td class="muted">${mins(r.s)}</td><td>${km(r.m)} km</td></tr>`).join('');
     box.innerHTML = `<h3>Ride log</h3><div class="tot"><div><b>${km(sum(r => new Date(r.t).toDateString() === today))}</b><span>km today</span></div>` +
       `<div><b>${km(sum(() => true))}</b><span>km in total</span></div><div><b>${all.length}</b><span>rides</span></div></div>` +
       (rows ? `<table>${rows}</table>` : `<div class="muted">Rides appear here after the first 100 m.</div>`) +
       (ok ? '' : `<div class="muted" style="margin-top:8px">This browser is not letting the page save, so the log will not be kept.</div>`) +
       (all.length ? `<button id="logclear">Clear log</button>` : '');
-    const c = $('logclear'); if (c) c.onclick = () => { if (confirm('Delete the whole ride log from this browser?')) { try { localStorage.removeItem(KEY); } catch {} st.dist = 0; ride.s = 0; draw(); } };
+    const c = $('logclear'); if (c) c.onclick = () => { if (confirm('Delete past rides from this browser? Your current ride will stay.')) { try { localStorage.removeItem(KEY); save(); } catch { ok = false; } draw(); } };
   };
   btn.onclick = () => { box.hidden = !box.hidden; btn.classList.toggle('on', !box.hidden); if (!box.hidden) draw(); };
   setInterval(() => { save(); if (!box.hidden) draw(); }, 5000);
@@ -5136,14 +5163,15 @@ function stepPacer(dt) {
 const GHOST_KEY = 'golden-hour-ride-ghost-' + RIDE_ID + (REVERSE ? '-reverse' : ''), GHOST_MIN = 300, GHOST_MAX = 10800;   // five minutes at least, three hours at most
 const ghost = { on: false, rec: null, t0: 0, d0: 0, gap: 0, secs: 0, done: false, crank: 0, pose: mkPose(), rig: new THREE.Group(), legs: [] };
 buildRider(ghost, true);
-const trace = [];                                        // this ride: metres ridden at second 0, 1, 2, ...
+const trace = recovery?.trace ?? [];                      // this ride: metres ridden at second 0, 1, 2, ...
+let rideSimulated = false;
 let traceId = new Date().toISOString();                  // which ride the trace is, so leaving the tab mid-ride and stopping later updates one ghost
 const loadGhost = () => { try { const g = JSON.parse(localStorage.getItem(GHOST_KEY)); return g && Array.isArray(g.d) && g.d.length > GHOST_MIN ? g : null; } catch { return null; } };
 let bestGhost = loadGhost();
 const ghostKmh = d => (d[d.length - 1] - d[0]) / (d.length - 1) * 3.6;
 // keep this ride as the ghost if it is long enough and faster than the one kept; true when it was
 const keepGhost = () => {
-  if (trace.length - 1 < GHOST_MIN) return false;
+  if (rideSimulated || trace.length - 1 < GHOST_MIN) return false;
   const same = bestGhost && bestGhost.t === traceId;       // this ride is already the ghost: keep the longer trace of it
   if (bestGhost && (same ? trace.length <= bestGhost.d.length : ghostKmh(trace) <= ghostKmh(bestGhost.d))) return false;
   bestGhost = { t: traceId, d: trace.slice() };
@@ -5174,7 +5202,7 @@ const setGhost = on => {
 $('ghost').addEventListener('click', () => setGhost(!ghost.on));
 ghostLabel();
 st.ghost = ghost; st.setGhost = setGhost; st.keepGhost = keepGhost; st.trace = trace;   // for testing
-st.ghostReset = () => { trace.length = 0; traceId = new Date().toISOString(); if (ghost.on) setGhost(true); };
+st.ghostReset = () => { rideSimulated = false; trace.length = 0; traceId = new Date().toISOString(); if (ghost.on) setGhost(true); };
 const ghostGapText = () => {                               // as the pacer's gap: minus when the ghost is ahead
   if (ghost.done) return 'done';
   const t = Math.round(Math.abs(ghost.secs)); if (!t) return '0 s';
@@ -5187,7 +5215,7 @@ st.ghostResult = () => {
   return !t ? 'Level with your ghost' : ghost.secs > 0 ? `Your ghost is ${by} ahead of you` : `You are ${by} ahead of your ghost`;
 };
 function stepGhost(dt) {
-  if (!st.stopped) while (trace.length <= st.time && trace.length <= GHOST_MAX) trace.push(Math.round(st.dist * 10) / 10);
+  if (!st.stopped && !rideSimulated) while (trace.length <= st.time && trace.length <= GHOST_MAX) trace.push(Math.round(st.dist * 10) / 10);
   if (!ghost.on || ghost.done) return;
   const d = ghost.rec.d, n = st.time - ghost.t0, i = Math.floor(n);
   if (i >= d.length - 1) { ghost.done = true; ghost.rig.visible = false; return; }   // its ride has run out
@@ -5335,14 +5363,15 @@ const setLapTarget = k => {
 for (const b of $('laptarget').children) b.addEventListener('click', () => setLapTarget(b.dataset.l));
 try { const k = localStorage.getItem(LAP_SET); if (k && (k !== 'best' || bestLap)) lap.target = LEVELS[k] || k === 'best' ? k : 'off'; } catch {}
 lapNote();
-const startLap = () => { lap.live = true; lap.t = 0; lap.splits = [0]; lap.said = 0; };
+const startLap = () => { lap.live = true; lap.simulated = false; lap.t = 0; lap.splits = [0]; lap.said = 0; };
 const finishLap = () => {
   const t = lap.t, T = targetTable(), prev = bestLap;
   while (lap.splits.length < LN) lap.splits.push(t);
   lap.splits[LN] = t; lap.done.push(t);
   // the end of a lap is good news or no news
-  const good = !prev ? 'Your first lap here' : t < prev.t ? `Your best here, by ${secs(prev.t - t)}` : T && lap.target !== 'best' && t < T[LN] ? `${secs(T[LN] - t)} inside ${targetName()}` : '';
-  if (!prev || t < prev.t) { bestLap = { t: +t.toFixed(1), s: lap.splits.map(x => +x.toFixed(1)) }; try { localStorage.setItem(LAP_KEY, JSON.stringify(bestLap)); } catch {} lapNote(); }
+  const record = !lap.simulated && (!prev || t < prev.t);
+  const good = record ? (prev ? `Your best here, by ${secs(prev.t - t)}` : 'Your first lap here') : T && lap.target !== 'best' && t < T[LN] ? `${secs(T[LN] - t)} inside ${targetName()}` : '';
+  if (record) { bestLap = { t: +t.toFixed(1), s: lap.splits.map(x => +x.toFixed(1)) }; try { localStorage.setItem(LAP_KEY, JSON.stringify(bestLap)); } catch {} lapNote(); }
   if (lap.target !== 'off') good ? lapSay(`Lap ${lap.n} · ${clockTime(t)}`, good, true, 8) : lapSay(`Lap ${lap.n}`, clockTime(t), false, 8);
   else lapSay(`Lap ${lap.n}`, clockTime(t), false, 6);          // with no target: just the lap and its time, plain, then gone
   lapPost.cross();
@@ -5784,18 +5813,42 @@ if (AVEROYA) {
   if (askRideMode) {
     await Promise.all([building, chooseRideMode()]);
     st.newRide();
+  } else if (recovery) {
+    await building;
+    Object.assign(st, recovery.ride);
+    if (!recovery.trainer) { applyPower(recovery.target); st.power = recovery.power; }
+    GEAR = recovery.gear; drawGear();
+    Object.assign(lap, recovery.lap);
+    traceId = recovery.traceId; rideSimulated = recovery.rideSimulated;
+    if (recovery.workout) {
+      Object.assign(wo, recovery.workout, { sayTo: 0 });
+      if (recovery.trainer && wo.on) { wo.had = wo.hold = true; wo.give = 0; }
+      if (recovery.showWork) showWorkout();
+    }
+    if (recovery.stopped) stopRide();
+    window.quoteUntil = 0;
+    const { averoyaRide, ...other } = history.state;
+    history.replaceState(other, '');
+    recovery = null;
   }
 }
 if (!GAME && !PORT && !AVEROYA && SCENERY === null && !STILL) st.group = createTogether({ st, at, mkPose, LEN, LANE, THREE, scene, camera, buildRider, toast, physics, merge: mergeGeometries, touch: TOUCH,
   lanes: GRAVEL ? [1.7, 0.85] : [0.9, 1.7], cad: cadNow, pacerGap: () => pacer.on ? pacer.gap : null, bike: () => bike.dev, devices: setDevices,
   closeAll: () => { setMenu(false); setDevices(false); setWorkouts(false); $('help').hidden = true; $('places').hidden = true; } });
 
-function tick() {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  uTime.value += dt; if (snowStep) snowStep(uTime.value); if (santaStep) santaStep(uTime.value); if (starStep) starStep(uTime.value);
-
+checkpoint = () => {
+  const { s, v, dist, time, work, climb, track, sampled, stopped, power, target } = st;
+  const { live, simulated, n, t, p, splits, done, said } = lap;
+  return {
+    reverse: REVERSE, rideStart, ride: { s, v, dist, time, work, climb, track, sampled },
+    stopped, power, target, trainer: !!bike.dev || bike.stale, gear: GEAR,
+    lap: { live, simulated, n, t, p, splits, done, said }, trace, traceId, rideSimulated,
+    workout: wo.w ? wo : null, showWork: !$('work').hidden
+  };
+};
+const pretendTrainer = QS.get('trainer') === 'pretend';
+function stepRide(dt, remaining) {
   // power -> speed: gravity, rolling resistance and air drag
-  if (bike.dev) checkPower(performance.now());
   st.power += (st.target - st.power) * Math.min(1, dt * 3);
   at(st.s, pose);
   const v = st.v;
@@ -5813,14 +5866,27 @@ function tick() {
   if (st.group) st.v = st.group.speed(st.v, v, pose.t.y, dt);
   if (st.stopped) st.v = Math.max(0, v - 5 * dt);          // roll to a halt; nothing counts while stopped
   else {
+    // A later pairing cannot turn simulated kilometres into a personal record.
+    if (dt && (pretendTrainer || (!bike.dev && (!bike.stale || st.target > 0)))) rideSimulated = lap.simulated = true;
     st.dist += st.v * dt; st.time += dt; st.work += st.power * dt; if (pose.t.y > 0) st.climb += pose.t.y * st.v * dt;
     if (st.time - st.sampled >= 1 && st.track.length < 43200) {          // one point a second for the ride file, up to twelve hours
-      st.sampled = st.time; st.track.push([Date.now(), pose.p.x, pose.p.y, pose.p.z, st.dist, st.v, st.power, hrNow(), cadNow(), wo.on ? Math.max(0, wo.i) : -1, st.time]);
+      st.sampled = st.time; st.track.push([Date.now() - Math.round(remaining * 1000), pose.p.x, pose.p.y, pose.p.z, st.dist, st.v, st.power, hrNow(), cadNow(), wo.on ? Math.max(0, wo.i) : -1, st.time]);
     }
   }
   st.s = (st.s + st.v * dt) % LEN;
-  if (stepSeason) stepSeason();
   grade += (pose.t.y * 100 - grade) * Math.min(1, dt * 2);
+  stepPacer(dt);
+}
+
+function tick() {
+  if (graphicsLost) return;
+  // Share one clock. Limit catch-up after suspension, not normal slow frames.
+  const elapsed = Math.min(clock.getDelta(), 1), steps = Math.max(1, Math.ceil(elapsed / 0.05));
+  const step = elapsed / steps, dt = Math.min(elapsed, 0.05);
+  if (bike.dev) checkPower(performance.now());
+  for (let i = 0; i < steps; i++) stepRide(step, (steps - 1 - i) * step);
+  uTime.value += dt; if (snowStep) snowStep(uTime.value); if (santaStep) santaStep(uTime.value); if (starStep) starStep(uTime.value);
+  if (stepSeason) stepSeason();
 
   // camera: follow the lane, look down the road, lean into bends, rock with the pedals
   at(st.s, pose); at(st.s + 9, ahead); at(st.s + 4, probe);
@@ -5846,12 +5912,11 @@ function tick() {
   const fov = PH.fov || 62 + Math.min(st.v, 20) * 0.75;
   if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
-  stepWorkout();
+  stepWorkout(elapsed);
   stepLocals(dt);
-  stepPacer(dt);
-  stepGhost(dt);
+  stepGhost(elapsed);
   if (st.group) st.group.step(dt);
-  stepLap(dt);
+  stepLap(elapsed);
   if (stepDay) stepDay(dt);
   if (birdStep) birdStep(dt, EVENING || PASS && !GRAVEL && st.dist / LEN + (+QS.get('lap') || 0) > 2.2);      // on Lakeside Pass the birds go to roost in the blue hour
   if (!PASS) stepWeather(dt);
@@ -5884,7 +5949,7 @@ function tick() {
     stepSound();
   }
 
-  huT -= dt;
+  huT -= elapsed;
   if (huT <= 0) {
     huT = 0.25;
     drawHeadUnit(st.v * 3.6, st.power);

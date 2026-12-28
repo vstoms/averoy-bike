@@ -62,7 +62,6 @@ export async function open(folder, { scene: rideScene, camera: rideCamera, rende
   document.documentElement.style.background = '#000';
   document.body.style.background = 'transparent';
   document.body.prepend(renderer.domElement);
-  renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeout(() => location.reload(), 1500); });
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(rideCamera.fov, innerWidth / innerHeight, 0.1, 20000);
   const state = { s: 0, lap: 0, speed: 0, time: 0, dt: 0, gradient: 0 }, each = [];

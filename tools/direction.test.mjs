@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { Decoder, Stream } from '@garmin/fitsdk';
 
 let server, url, browser;
 before(async () => {
@@ -47,11 +48,38 @@ test('the start screen asks, and Kårvåg first rides the same road backwards', 
   assert.deepEqual(await page.evaluate(() => [ride.trainer, ride.target, document.querySelector('#devices').hidden]), [false, 220, true]);
   assert.ok(await page.evaluate(() => { const { P, N } = ride.dbg, i = Math.floor(ride.s / ride.len * N), p = P[i]; return Math.abs(ride.world.kit.road.near(p.x, p.z).s - (ride.len - ride.s)) < 5; }));
 
-  // Losing the graphics reloads the page by itself: no question, same way.
-  await page.evaluate(() => { window.old = true; document.querySelector('#c').dispatchEvent(new Event('webglcontextlost', { cancelable: true })); });
-  await page.waitForFunction(() => !window.old && window.ride?.world?.built);
+  // Recover an in-progress recording without starting a fresh workout or losing a manual pause.
+  await page.evaluate(() => ride.workStart(ride.WK.LIBRARY[0]));
+  await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => ride.track.length >= 2);
+  await page.click('#wo-pause');
+  const before = await page.evaluate(() => {
+    window.old = true;
+    document.querySelector('#c').dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    return { track: ride.track, time: ride.time, s: ride.s, dist: ride.dist, work: ride.work, workout: ride.wo.t };
+  });
+  await page.waitForFunction(n => !window.old && window.ride?.world?.built && ride.track.length > n, before.track.length);
   assert.deepEqual((await road(page)).second, r.second);
-  await page.waitForFunction(() => ride.time > 0);
+  const after = await page.evaluate(async () => ({
+    track: ride.track, time: ride.time, s: ride.s, dist: ride.dist, work: ride.work, workout: ride.wo.t,
+    target: ride.target, fit: Array.from(new Uint8Array(await ride.rideFile().arrayBuffer()))
+  }));
+  assert.deepEqual(after.track.slice(0, before.track.length), before.track);
+  for (const field of ['time', 's', 'dist', 'work']) assert.ok(after[field] > before[field], field);
+  assert.equal(after.target, 230);
+  assert.equal(after.workout, before.workout);
+  assert.equal(await page.innerText('#wo-pause'), 'Carry on');
+  if (process.env.RECOVERY_SHOT) {
+    await page.locator('#loading').waitFor({ state: 'detached' });
+    await page.screenshot({ path: process.env.RECOVERY_SHOT });
+  }
+  const { messages, errors } = new Decoder(Stream.fromByteArray(Uint8Array.from(after.fit))).read();
+  assert.deepEqual(errors, []);
+  assert.equal(messages.recordMesgs.length, after.track.length);
+  assert.equal(messages.recordMesgs[0].timestamp.getTime(), Math.floor(before.track[0][0] / 1000) * 1000);
+  assert.equal(messages.sessionMesgs[0].totalTimerTime, Math.round(after.time * 1000) / 1000);
+  await page.click('#wo-pause');
+  await page.waitForFunction(t => ride.wo.t > t, before.workout);
 
   // An ordinary reload asks again, with the last answer ready under Enter.
   await page.reload();
@@ -70,6 +98,20 @@ test('Kvernes first is the road as surveyed', async t => {
   await page.waitForFunction(() => ride.time > 0);
   const r = await road(page);
   assert.deepEqual(r.second, r.laidSecond);
+});
+
+test('a browser refusing recovery storage still lets the rider save the recording', async t => {
+  const page = await open(t, '?dir=kvernes');
+  await page.click('#start-demo');
+  await page.waitForFunction(() => ride.track.length >= 2);
+  await page.evaluate(() => {
+    history.replaceState = () => { throw new DOMException('Storage full', 'QuotaExceededError'); };
+    document.querySelector('#c').dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  });
+  assert.match(await page.innerText('#lost'), /Could not save/);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#lost #download-ride')]);
+  assert.match(file.suggestedFilename(), /\.fit$/);
+  assert.equal(await file.failure(), null);
 });
 
 test('trainer choice waits through cancellation, pairs on retry and never overrides demo on reload', async t => {
@@ -105,6 +147,44 @@ test('trainer choice waits through cancellation, pairs on retry and never overri
   await page.click('#start-trainer');
   await page.waitForFunction(() => ride.trainer && ride.time > 0);
   assert.deepEqual(await page.evaluate(() => [window.lookups, window.requests]), [1, 0]);
+
+  // The landscape has its own WebGL context. A reset on the summary must
+  // reconnect without silently starting another recording.
+  await page.waitForFunction(() => ride.track.length >= 2);
+  const end = await page.evaluate(() => {
+    document.getElementById('stop').click();
+    window.old = true;
+    ride.world.kit.renderer.domElement.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    return [ride.time, ride.dist, ride.track];
+  });
+  await page.waitForFunction(() => !window.old && window.ride?.world?.built && ride.trainer && ride.stopped);
+  assert.deepEqual(await page.evaluate(() => [ride.time, ride.dist, ride.track]), end);
+  assert.ok(await page.isVisible('#download-ride'));
+  await page.click('#resume');
+  await page.waitForFunction(t => ride.time > t, end[0]);
+});
+
+test('clearing past rides keeps the current Averøya ride and its recording', async t => {
+  const page = await open(t, '?dir=kvernes');
+  await page.click('#start-demo');
+  await page.waitForFunction(() => ride.track.length >= 2);
+  await page.evaluate(() => {
+    localStorage.setItem('golden-hour-ride-log', JSON.stringify([{ t: '2020-01-01', c: 'averoya', m: 7000, s: 900 }]));
+    ride.dist = 1200;
+  });
+  await page.click('#menubtn');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.click('#logbtn');
+  const rows = page.locator('#log tr');
+  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.first().locator('td').nth(1).innerText(), 'Averøya');
+  const before = await page.evaluate(() => [ride.dist, ride.track[0]]);
+  page.once('dialog', d => d.accept());
+  await page.click('#logclear');
+  assert.equal(await rows.count(), 1);
+  assert.ok(await page.evaluate(([dist, first]) => ride.dist >= dist && ride.track[0][0] === first[0], before));
+  assert.doesNotMatch(await page.innerText('#log'), /7\.0 km/);
+  if (process.env.LOG_SHOT) await page.screenshot({ path: process.env.LOG_SHOT });
 });
 
 test('ghosts and best laps are kept apart', async t => {

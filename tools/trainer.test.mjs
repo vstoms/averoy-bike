@@ -182,6 +182,42 @@ test('optional automatic shifting waits for sustained cadence and respects a man
   assert.equal(await gear(), 16, 'no shifting when stopped');
 });
 
+test('slow frames advance the ride, energy, lap and workout together', async t => {
+  const page = await ridePage(t, '');
+  await page.evaluate(() => { ride.restart(); ride.workStart(ride.WK.LIBRARY[0]); });
+  await advance(page, 100, 100, 100, 100, 100, 500, 500, 500, 500);
+  const totals = await page.evaluate(() => [ride.time, ride.wo.t, ride.work, ride.dist, ride.track.length]);
+  assert.ok(Math.abs(totals[0] - 2.5) < 0.02, totals);
+  assert.ok(Math.abs(totals[1] - totals[0]) < 1e-6);
+  assert.ok(Math.abs(totals[2] - totals[0] * 220) < 0.01);
+  assert.ok(totals[3] > 12);
+  assert.equal(totals[4], 3);
+  await page.evaluate(() => { ride.s = ride.len - 10; });
+  await advance(page, 100);
+  await page.evaluate(() => { ride.s = 0; });
+  await advance(page, 500);
+  assert.deepEqual(await page.evaluate(() => ride.laps().done), [3]);
+});
+
+test('a demo segment disqualifies the ride even after pairing; a fresh trainer ride counts', async t => {
+  const page = await ridePage(t, '');
+  await advance(page, 500);
+  await page.evaluate(async () => ride.useTrainer((await import('/tools/pretend-trainer.js')).pretend({ kind: 'power' }).trainer));
+  const finish = async () => {
+    // Jump forward to the final seconds of a five-minute effort.
+    await page.evaluate(() => { ride.time = 300; ride.dist = 2500; ride.s = ride.len - 10; });
+    await advance(page, 500);
+    await page.evaluate(() => { ride.s = 0; });
+    await advance(page, 500);
+    return page.evaluate(() => [ride.laps().done.length, ride.laps().best, ride.keepGhost()]);
+  };
+  assert.deepEqual(await finish(), [1, 0, false]);
+  await page.evaluate(() => ride.restart());
+  const [laps, best, ghost] = await finish();
+  assert.equal(laps, 1);
+  assert.ok(best > 0 && ghost);
+});
+
 test('without a trainer the rider still controls power and the workout clock runs', async t => {
   const page = await ridePage(t, '');
   await page.evaluate(() => ride.workStart(ride.WK.LIBRARY[0]));

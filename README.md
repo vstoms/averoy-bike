@@ -38,7 +38,7 @@ When a new version is ready, **After my ride** keeps the current ride going. You
 
 Choose your direction, then select **Connect trainer** to pair a Bluetooth trainer or **Ride demo** to start without one. The ride clock, distance and recording wait for your choice. If the browser remembers your trainer, **Reconnect trainer** lets you reuse it. Cancelling or failing to connect leaves the demo available.
 
-In the demo, power starts at 220 W. Use ↑ and ↓ to adjust it, or press **Connect bike** to pair a trainer later.
+In the demo, power starts at 220 W. Use ↑ and ↓ to adjust it, or press **Connect bike** to pair a trainer later. Rides with simulated power cannot replace your ghost, and laps with simulated power cannot set a personal best. Restart after pairing to start a clean attempt.
 
 | Trainer | What you get |
 | --- | --- |
@@ -70,7 +70,9 @@ If the trainer disconnects or sends no power for five seconds, the bike coasts a
 - **Streaming view:** gathers the numbers into one strip and leaves a corner clear for your camera.
 - **Look around:** drag on the picture to turn your head.
 
-Settings, best times, ghost and ride log are kept in your browser.
+Settings, best times, ghost and ride log are kept in your browser. **Clear log** removes past rides without resetting the current ride.
+
+If the browser resets the graphics, the page reloads and restores your position, recording and workout. The time spent reloading does not count. If the browser cannot save the ride for reload, download the ride file before reloading manually.
 
 ### Keys
 
