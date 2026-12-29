@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import {speeds, places, stops, power} from './details.js';
+import {places, power} from './details.js';
+import {signposts, shelters, bays} from './signs.js';
 import {houses} from './houses.js';
 import {sheep} from './sheep.js';
 
-// Speed limits, place names, bus stops and the 22/66 kV lines are where OpenStreetMap
-// has them. Village cables, bales, jetties and boats are invented to suit the setting.
+// Signs, bus stops and bays: Statens vegvesen, NVDB (NLOD). Village labels and
+// the 22/66 kV lines: OpenStreetMap. Yellow lap-distance boards are ride aids.
 
 const CELL=32, cellOf=(x,z)=>Math.floor(x/CELL)*8192+Math.floor(z/CELL);
 
@@ -33,48 +34,180 @@ function hullShape() {
   shape.computeVertexNormals(); return shape;
 }
 
-// One atlas: symbols at the top, blue place names in the middle, yellow distance boards below.
+// Draw each distinct face once. The back uses the same silhouette as the front.
 function signFaces() {
-  const canvas=document.createElement('canvas'); canvas.width=1024; canvas.height=2048;
+  const canvas=document.createElement('canvas'); canvas.width=canvas.height=2048;
   const g=canvas.getContext('2d'), faces=new Map();
+  const red='#cc2416', blue='#064ca9', white='#fafaf5', ink='#101111', yellow='#ffc31b', steel='#919795';
   g.textAlign='center'; g.textBaseline='middle'; g.lineJoin='round';
-  let slot=0;
-  function symbol(name,draw) {
-    const x=slot%8*128,y=Math.floor(slot/8)*128; slot++;
-    g.save(); g.translate(x+64,y+64); draw(); g.restore();
-    faces.set(name,[x+1,y+1,126,126]);
+  let slot=0, labels=0, boards=0;
+  function path(col,d,width=0) {
+    const p=new Path2D(d);
+    if(width) { g.strokeStyle=col; g.lineWidth=width; g.stroke(p); }
+    else { g.fillStyle=col; g.fill(p); }
   }
-  for(const v of new Set(speeds.map(s=>s[2]))) symbol(`speed${v}`,()=>{
-    g.fillStyle='#c8202c'; g.beginPath(); g.arc(0,0,61,0,7); g.fill();
-    g.fillStyle='#f6f5ee'; g.beginPath(); g.arc(0,0,47,0,7); g.fill();
-    g.fillStyle='#141414'; g.font='bold 58px sans-serif'; g.fillText(v,0,4);
+  function circle(col,x,y,r) {
+    g.fillStyle=col; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+  }
+  function rect(bg,stroke,w,h,line=4) {
+    g.fillStyle=bg; g.strokeStyle=stroke; g.lineWidth=line;
+    g.beginPath(); g.roundRect(-w/2,-h/2,w,h,5); g.fill(); g.stroke();
+  }
+  function text(label,color,size,w,x=0,y=2) {
+    g.fillStyle=color; g.font=`bold ${size}px sans-serif`; g.fillText(label,x,y,w);
+  }
+  function sight(x,y,size) {
+    g.save(); g.translate(x,y); g.scale(size,size);
+    path('#834a30','M-11 -11 H11 V11 H-11 Z M-11 -11 v-7 a7 7 0 1 0 -7 7 Z M11 -11 h7 a7 7 0 1 0 -7 -7 Z M11 11 v7 a7 7 0 1 0 7 -7 Z M-11 11 h-7 a7 7 0 1 0 7 7 Z',5);
+    g.restore();
+  }
+  function symbol(key,w,h,draw,back='back') {
+    const x=slot%16*128,y=Math.floor(slot++/16)*128;
+    g.save(); g.translate(x+64,y+64); draw(); g.restore();
+    faces.set(key,{u:x+1,v:y+1,a:126,b:126,w,h,back});
+  }
+  symbol('back',1,1,()=>{g.fillStyle=steel;g.fillRect(-64,-64,128,128);});
+  symbol('disc',1,1,()=>circle(steel,0,0,61));
+  const diamond='M0 -60 L60 0 0 60 -60 0 Z';
+  symbol('diamond',1,1,()=>path(steel,diamond));
+  symbol('206',.77,.77,()=>{
+    path(white,diamond); path(ink,diamond,4); g.scale(.57,.57);
+    path(yellow,diamond); path(ink,diamond,5);
+  },'diamond');
+  for(const code of ['362.40','362.50','362.60','362.70','364.60','364.70']) symbol(code,.78,.78,()=>{
+    const end=code.startsWith('364');
+    circle(end?white:red,0,0,61);
+    if(!end) circle(white,0,0,48);
+    text(code.slice(4),end?'#aaa59b':ink,60,78);
+    if(end) {
+      g.clip(); g.rotate(-Math.PI/4); g.fillStyle=ink;
+      for(const y of [-13,-5,3,11]) g.fillRect(-64,y,128,3);
+    }
+  },'disc');
+  function triangle(col) {
+    const edge='M0 -49 L55 46 H-55 Z'; path(col,edge); path(col,edge,11);
+  }
+  symbol('triangle',1,1,()=>triangle(steel));
+  function warning(key,draw) {
+    symbol(key,.97,.97,()=>{triangle(red); path(white,'M0 -32 L41 38 H-41 Z'); draw();},'triangle');
+  }
+  for(const code of ['100.1','100.2','102.1','102.2']) warning(code,()=>{
+    if(code.endsWith('.2')) g.scale(-1,1);
+    if(code.startsWith('102')) {
+      path(ink,'M-10 34 V16 C-10 2 10 23 10 11 V1',8);
+      path(ink,'M2 3 L10 -8 18 3 Z');
+    } else {
+      path(ink,'M-8 34 V18 Q-8 6 5 6',8);
+      path(ink,'M3 -3 L16 6 3 15 Z');
+    }
   });
-  for(const side of [-1,1]) symbol(`bend${side}`,()=>{
-    const triangle=r=>{g.beginPath();g.moveTo(0,-r);g.lineTo(r*.9,r*.62);g.lineTo(-r*.9,r*.62);g.closePath();};
-    g.translate(0,10); g.fillStyle=g.strokeStyle='#c8202c'; g.lineWidth=8; triangle(60); g.fill(); g.stroke();
-    g.fillStyle='#f6f5ee'; triangle(43); g.fill();
-    g.scale(side,1); g.strokeStyle=g.fillStyle='#141414'; g.lineWidth=8;
-    g.beginPath(); g.moveTo(-7,23); g.lineTo(-7,6); g.quadraticCurveTo(-6,-6,7,-6); g.stroke();
-    g.beginPath(); g.moveTo(6,-16); g.lineTo(20,-6); g.lineTo(6,4); g.fill();
+  warning('106.1',()=>path(ink,'M-17 34 V24 L-8 8 V-5 M17 34 V24 L8 8 V-5',5));
+  warning('210',()=>path(ink,'M-5 34 V-12 H5 V34 Z M-18 14 H18 V20 H-18 Z'));
+  warning('156',()=>{path(ink,'M-5 -12 H5 L3 20 H-3 Z'); circle(ink,0,29,4);});
+  warning('142',()=>{
+    for(const [x,y,s] of [[-7,0,1],[12,10,.7]]) {
+      g.save(); g.translate(x,y); g.scale(s,s); g.lineCap='round';
+      circle(ink,0,-3,4); path(ink,'M0 6 V19 M-7 16 L-3 5 H3 L8 14 M-6 33 L0 18 6 33',5);
+      g.restore();
+    }
   });
-  symbol('bus',()=>{
-    g.fillStyle='#17479e'; g.fillRect(-62,-62,124,124);
-    g.fillStyle='#f6f5ee'; g.fillRect(-46,-46,92,92);
-    g.fillStyle='#141414'; g.fillRect(-36,-22,72,38);
-    for(const x of [-20,20]) { g.beginPath(); g.arc(x,17,9,0,7); g.fill(); }
-    g.fillStyle='#f6f5ee'; for(let i=0;i<4;i++) g.fillRect(-31+i*16,-16,12,14);
+  warning('146.3',()=>{
+    path(ink,'M-19 3 L-12 -1 -5 -2 -7 9 Q12 8 15 13 L17 20 27 34 H23 L11 23 5 20 -6 22 -15 29 -3 33 -9 34 -21 29 -13 20 -14 15 -11 4 Z');
+    path(ink,'M-11 1 L-9 -6 -3 -9 1 -17 M-8 -6 L-10 -11 M-4 -9 L-5 -15 M0 -14 L5 -17',1.5);
   });
-  symbol('back',()=>{g.fillStyle='#8b908f';g.fillRect(-64,-64,128,128);});
-  places.forEach(([,,name],i)=>{
-    const x=i%4*256,y=256+Math.floor(i/4)*64;
-    g.fillStyle='#17479e'; g.fillRect(x,y,256,64);
-    g.strokeStyle='#f6f5ee'; g.lineWidth=3; g.strokeRect(x+5,y+5,246,54);
-    g.fillStyle='#f6f5ee'; g.font='600 38px sans-serif'; g.fillText(name,x+128,y+34,226);
-    faces.set(name,[x+1,y+1,254,62]);
+  warning('146.4',()=>{
+    path(ink,'M-26 24 L-19 14 -22 9 -17 12 -10 9 H16 Q24 10 22 26 L19 15 18 33 H14 L12 24 9 31 H6 V25 L-9 24 -11 34 H-15 L-16 23 -21 26 Z');
   });
-  let boards=0;
+  symbol('512',.8,.52,()=>{
+    rect(blue,white,118,116);
+    path(white,'M-51 18 V-5 L-45 -26 H50 V19 H-51 Z');
+    for(const x of [-31,29]) {circle(blue,x,20,11);circle(white,x,20,9);}
+    g.fillStyle=blue; for(let i=0;i<4;i++) g.fillRect(-44+i*23,-19,20,19);
+  });
+  symbol('755',.48,.48,()=>{
+    rect('#981d35',white,117,117);
+    for(const x of [-24,24]) {circle(white,x,-13,16);circle('#981d35',x,-13,12);}
+    path(white,'M-24 -13 L-13 -44 H-6 M-15 -37 L15 -28 24 -13 H-2 L-16 -31 M-2 -13 L13 -40 M7 -40 H18',4);
+    g.translate(0,28); rect('#981d35',white,38,32,2); text('1',white,28,25);
+  });
+  symbol('723.15',.67,.46,()=>{rect(white,ink,117,117,6); text('64',ink,90,99);});
+  symbol('640.10',.68,.68,()=>{rect(white,blue,107,107,10);sight(0,0,1.65);});
+  symbol('610',.8,.66,()=>{
+    rect(white,blue,106,106,12);
+    path(ink,'M-31 39 H17 V31 H12 V-36 H-26 V31 H-31 Z');
+    path(white,'M-20 -30 H6 V-7 H-20 Z');
+    path(ink,'M9 0 C35 -5 10 36 30 30 Q35 30 34 20 V-18 L21 -34',5);
+  });
+  for(const side of ['H','V']) {
+    symbol('810.'+side+'90',.65,.32,()=>{
+      rect(white,ink,119,116,3); if(side==='V') g.scale(-1,1);
+      path(ink,'M-34 42 V-19 H11 V-44 L46 -9 11 26 V1 H-16 V42 Z');
+    });
+    symbol('902'+side,2.5,.77,()=>{
+      g.fillStyle=ink; g.fillRect(-64,-64,128,128); if(side==='V') g.scale(-1,1);
+      for(const x of [-58,-14,30]) {g.save();g.translate(x,0);path(yellow,'M0 -64 H14 L25 0 14 64 H0 L11 0 Z');g.restore();}
+    });
+  }
+  for(const side of ['H','V','VH']) symbol('906'+side,.32,1.28,()=>{
+    g.fillStyle=ink; g.fillRect(-64,-64,128,128); if(side==='V') g.scale(-1,1);
+    for(const y of [-64,0]) {g.save(); g.translate(0,y); path(yellow,side==='VH'?'M-64 24 L0 7 64 24 V56 L0 39 -64 56 Z':'M-64 32 L64 0 V32 L-64 64 Z'); g.restore();}
+  });
+  function pictogram(code,x,col) {
+    g.save(); g.translate(x,0);
+    switch(code) {
+      case '640.10': sight(0,0,.73); break;
+      case '790.15': path(col,'M-20 17 V-19 H-14 V-2 L2 -11 V-2 L19 -11 V17 Z'); break;
+      case '618': path(col,'M-20 15 L6 -19 M20 15 L-6 -19 M-19 15 H19',4); break;
+      case '622': path(col,'M-21 0 L0 -19 21 0 H16 V16 H4 V3 H-4 V16 H-16 V0 Z'); break;
+      case '626':
+        path(col,'M-19 -12 V15 M-19 7 H19 V15',4); circle(col,-11,-3,5);
+        path(col,'M-4 3 V-8 H14 Q20 -8 20 3 Z'); break;
+      case '611':
+        path(col,'M-19 -16 H14 V-3 H-19 Z M-19 7 H-6 V14 H6 V7 H19 V18 H-19 Z');
+        path(col,'M1 -3 V9 M-4 4 L1 9 6 4',3); break;
+      case '650.10':
+        circle(col,-12,-5,5); path(col,'M-9 2 L4 -6 -4 -14 1 -17 13 -6 4 4 Z');
+        path(col,'M-20 9 Q-15 4 -10 9 T0 9 T10 9 T20 9',4); break;
+      case '773':
+        path(col,'M-20 6 V-4 L-16 -12 H20 V6 Z');
+        circle(col,-12,9,4); circle(col,12,9,4); g.fillStyle=white;
+        for(let i=0;i<4;i++) g.fillRect(-15+i*9,-9,6,7); break;
+    }
+    g.restore();
+  }
+  function face(key) {
+    if(faces.has(key)) return faces.get(key);
+    const [code,label,tint,icon]=key.split('|'), place=code==='727.1', service=code==='600';
+    const x=labels%8*256,y=384+Math.floor(labels++/8)*64;
+    const arrow=code.startsWith('713'), turn=code.startsWith('701');
+    const bg=place?blue:tint==='yellow'?yellow:tint==='brown'?'#854325':white, fg=place||tint==='brown'?white:ink;
+    g.save(); g.translate(x+128,y+32); g.scale(256/288,1);
+    rect(bg,service?blue:fg,278,54,service?6:3);
+    let left=-130,right=130;
+    if(arrow || turn) {
+      const dir=code.endsWith('V')?-1:1;
+      g.save(); g.scale(dir,1);
+      if(arrow) path(fg,'M109 -27 H139 V27 H109 L136 0 Z');
+      else path(fg,'M-124 18 V-6 H-96 V-17 L-76 -1 -96 14 V4 H-112 V18 Z');
+      g.restore();
+      if((dir<0)===arrow) left+=arrow?29:54; else right-=arrow?29:54;
+    }
+    if(icon==='64') {
+      g.save(); g.translate(left+26,0); rect(white,ink,50,39,2); text('64',ink,32,44); g.restore(); left+=60;
+    } else if(service || icon) {
+      const icons=service?['640.10']:icon.split(',');
+      if(!label) left=(left+right-52*icons.length)/2;
+      for(const code of icons) { pictogram(code,left+26,fg); left+=52; }
+    }
+    if(label) text(label,fg,36,right-left,(left+right)/2);
+    g.restore();
+    const w=place?2.15:service?2.45:tint?Math.min(3.6,1.35+label.length*.115):1.13;
+    const h=place ? .55 : service ? .67 : tint ? .49 : .32;
+    const spec={u:x+1,v:y+1,a:254,b:62,w,h,back:'back'};
+    faces.set(key,spec); return spec;
+  }
   function distanceBoard(s,destinations,length,way) {
-    const x=boards%3*336,y=640+Math.floor(boards/3)*96, face=`distance${boards++}`;
+    const x=boards%6*336,y=1664+Math.floor(boards/6)*96, face=`distance${boards++}`;
     g.save(); g.translate(x,y);
     g.strokeStyle=g.fillStyle='#ffca24';
     g.beginPath(); g.roundRect(4,4,328,88,7); g.lineWidth=5; g.fill(); g.stroke();
@@ -87,14 +220,46 @@ function signFaces() {
       g.textAlign='left'; g.fillText(name,60,30+i*38,198);
       g.textAlign='right'; g.fillText(km,314,30+i*38);
     });
-    g.restore(); faces.set(face,[x+1,y+1,334,94]);
+    g.restore(); faces.set(face,{u:x+1,v:y+1,a:334,b:94,w:4.05,h:1.14,back:'back'});
     return face;
   }
   const map=new THREE.CanvasTexture(canvas); map.colorSpace=THREE.SRGBColorSpace; map.anisotropy=8;
-  return {map,faces,distanceBoard};
+  return {map,face,distanceBoard};
 }
 
-export function props(kit,land,add,occupied,materials) {
+// Cross-sections follow the road's grade at the inner edge, easing down to
+// the terrain at wide turning pockets. Keep the island in divided bays.
+function busBays(scene,road,floor,reserve) {
+  const xyz=[], index=[], q=road.at(0);
+  for(const [x,z,side,length,profile] of bays) {
+    const start=road.near(x,z).s-length/2;
+    const steps=profile?profile.length/2-1:Math.ceil(length/2);
+    const cols=profile?Math.ceil(Math.max(...profile)/20):2;
+    for(let i=0;i<=steps;i++) {
+      const d=i/steps*length;
+      road.at(start+d,q);
+      const edge=q.width/2-.05;
+      const inner=profile?Math.max(edge,profile[2*i]/10):edge;
+      const outer=profile?Math.max(inner,profile[2*i+1]/10):inner+3.2*Math.min(1,d/13,(length-d)/13);
+      for(let j=0;j<=cols+1;j++) {
+        const distance=inner+(outer-inner)*Math.min(1,j/cols);
+        const x=q.p.x+q.r.x*side*distance,z=q.p.z+q.r.z*side*distance;
+        const ground=floor(x,z), blend=Math.min(1,(distance-edge)/6);
+        const y=Math.max(ground+.045,q.p.y-.012+(ground-q.p.y)*blend);
+        const k=xyz.length/3;
+        xyz.push(x,j>cols?ground-.15:y,z);
+        if(i && j) index.push(k-cols-3,k-cols-2,k-1,k-1,k-cols-2,k);
+        if(j<=cols) reserve(x,z,2.4);
+      }
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3)); geo.setIndex(index); geo.computeVertexNormals();
+  const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:'#585754',side:THREE.DoubleSide}));
+  mesh.receiveShadow=true; scene.add(mesh);
+}
+
+export function props(kit,land,add,occupied,materials,reserve) {
   const {scene,road}=kit, {floor,cover}=land, rand=kit.random(4127);
   const pole=new THREE.CylinderGeometry(.38,.5,1,7).translate(0,.5,0), box=new THREE.BoxGeometry();
   const bale=new THREE.CylinderGeometry(.5,.5,1,16).rotateZ(Math.PI/2), hull=hullShape();
@@ -102,9 +267,9 @@ export function props(kit,land,add,occupied,materials) {
   const kept=new Map(), layers=[];
   // Trees, boulders and bushes ask this before they are planted.
   function keep(x,z,r) {
-    const n=Math.ceil(r/CELL);
-    for(let i=-n;i<=n;i++) for(let j=-n;j<=n;j++) {
-      const k=cellOf(x+i*CELL,z+j*CELL); if(!kept.has(k)) kept.set(k,[]); kept.get(k).push([x,z,r*r]);
+    const area=[x,z,r*r];
+    for(let i=Math.floor((x-r)/CELL);i<=Math.floor((x+r)/CELL);i++) for(let j=Math.floor((z-r)/CELL);j<=Math.floor((z+r)/CELL);j++) {
+      const k=i*8192+j; if(!kept.has(k)) kept.set(k,[]); kept.get(k).push(area);
     }
   }
   const blocked=(x,z)=>{const list=kept.get(cellOf(x,z)); return !!list && list.some(([a,b,r])=>(a-x)**2+(b-z)**2<r);};
@@ -177,62 +342,106 @@ export function props(kit,land,add,occupied,materials) {
     layers.push({mesh,limit:(700+geo.boundingSphere.radius)**2});
   }
 
-  /* ---------- signs ---------- */
-  const {map,faces,distanceBoard}=signFaces(), xyz=[],uv=[],index=[];
-  function panel(c,rx,rz,w,h,face) {
-    const [u,v,a,b]=faces.get(face), j=xyz.length/3;
+  /* ---------- surveyed stops, shelters and signposts ---------- */
+  busBays(scene,road,floor,reserve);
+  const huts=[];
+  for(const [px,pz,w,d,material,seat] of shelters) {
+    const n=road.near(px,pz), q=road.at(n.s);
+    const off=Math.max(n.d,q.width/2+2+d/2);
+    const rx=q.r.x*n.side, rz=q.r.z*n.side, x=q.p.x+rx*off,z=q.p.z+rz*off;
+    const ground=floor(x,z), y=(off<9?Math.max(ground,q.p.y-.08):ground)+.09;
+    const wall=material==='Tre'?'#914f3e':material==='Betong'?'#bbb7aa':'#8ca5a9';
+    const yaw=Math.atan2(rx,rz);
+    const part=(u,v,h,a,b,c,col)=>add(box,x+rz*u+rx*v,y+h,z-rx*u+rz*v,a,b,c,col,yaw,0,420);
+    part(0,0,-.27,w+.2,.54,d+.25,'#8c8a80');
+    part(0,d/2,1.1,w,2.2,.12,wall);
+    for(const s of [-1,1]) part(s*(w/2-.06),0,1.1,.12,2.2,d,wall);
+    part(0,-.05,2.24,w+.3,.16,d+.42,'#534f49');
+    part(0,-d/2-.12,2.18,w+.28,.11,.07,'#ddd8c8');
+    if(seat) part(0,d/2-.28,.48,w-.24,.1,.46,'#977452');
+    part(w*.22,d/2-.075,1.4,.43,.6,.035,'#efede3');
+    huts.push({s:n.s,side:n.side,w,d,off});
+    reserve(x,z,w*.7+1);
+  }
+
+  const {map,face,distanceBoard}=signFaces(), xyz=[],uv=[],index=[];
+  function panel(x,y,z,rx,rz,w,h,{u,v,a,b}) {
+    const j=xyz.length/3;
     for(const [i,k] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
-      xyz.push(c[0]+rx*i*w/2,c[1]+k*h/2,c[2]+rz*i*w/2);
-      uv.push((u+(i+1)/2*a)/1024,1-(v+(1-k)/2*b)/2048);
+      xyz.push(x+rx*i*w/2,y+k*h/2,z+rz*i*w/2);
+      uv.push((u+(i+1)/2*a)/map.image.width,1-(v+(1-k)/2*b)/map.image.height);
     }
     index.push(j,j+1,j+2,j+2,j+1,j+3);
   }
-  // way 1 faces the rider from the right-hand verge; way -1 faces oncoming traffic from the left.
-  function sign(s,face,w,h,way=1,up=2.25) {
-    const board=Array.isArray(face);
-    for(const shift of board?[0,-9,9,-18,18,-36,36,-54,54,-72,72]:[0,-9,9,-18,18]) {
-      const q=road.at(s+shift*way), off=5.75+w/2, x=q.p.x+q.r.x*way*off,z=q.p.z+q.r.z*way*off;
-      if(land.onWay(x,z) || occupied(x,z,.4) || blocked(x,z) || road.near(x,z).d<off-.4) continue;
-      const len=Math.hypot(q.t.x,q.t.z), tx=q.t.x/len*way,tz=q.t.z/len*way, rx=q.r.x*way,rz=q.r.z*way;
-      const y=floor(x,z), c=[x,q.p.y+up,z];
-      const front=[c[0]-tx*.06,c[1],c[2]-tz*.06];
-      if(board) {
-        if(occupied(x-rx*w/2,z-rz*w/2,.5) || occupied(x+rx*w/2,z+rz*w/2,.5)) continue;
-        face=distanceBoard(s+shift*way,face,road.length,way);
+  // One support per surveyed site, even when it has plates in both directions.
+  // The sign stack is ordered from the top down (NVDB Plasseringskode).
+  function post(q,off,a,b,up=2.2) {
+    const x=q.p.x+q.r.x*off,z=q.p.z+q.r.z*off, ground=floor(x,z);
+    const height=stack=>stack.reduce((v,f)=>v+f.h+.025,0);
+    const w=Math.max(...a.map(f=>f.w),...b.map(f=>f.w));
+    const h=Math.max(height(a),height(b)), base=Math.abs(off)<9?Math.max(q.p.y,ground):ground;
+    const top=base+Math.max(up+h/2,(up<1.5 ? .3 : 1.32)+h);
+    function mount(stack,way) {
+      const rx=q.r.x*way,rz=q.r.z*way;
+      let y=top;
+      for(const f of stack) {
+        const width=f.w>1.2?w:f.w;
+        panel(x-rz*.07,y-f.h/2,z+rx*.07,rx,rz,width,f.h,f);
+        panel(x-rz*.05,y-f.h/2,z+rx*.05,-rx,-rz,width,f.h,face(f.back));
+        y-=f.h+.025;
       }
-      panel(front,rx,rz,w,h,face);
-      if(!face.startsWith('speed') && !face.startsWith('bend')) panel([c[0]-tx*.03,c[1],c[2]-tz*.03],-rx,-rz,w,h,'back');
-      else add(face.startsWith('speed')?disc:tri,c[0]-tx*.03,c[1]-(face.startsWith('bend')?h*.08:0),c[2]-tz*.03,w*.94,h*.94,.02,'#8b908f',Math.atan2(tx,tz),0,300);
-      for(const i of w>1.2?[-.36,.36]:[0]) add(pole,x+rx*i*w,y-.3,z+rz*i*w,.08,c[1]+h*.42-y+.3,.08,steel,0,0,420);
-      keep(x,z,3); return true;
     }
-    return false;
+    mount(a,1); mount(b,-1);
+    for(const i of w>1.2?[-.34,.34]:[0]) {
+      const px=x+q.r.x*i*w,pz=z+q.r.z*i*w,y=floor(px,pz)-.25;
+      add(pole,px,y,pz,.085,top-y-.12,.085,steel,0,0,420);
+    }
+    keep(x,z,2+w/2);
   }
-  const disc=new THREE.CylinderGeometry(.5,.5,1,20).rotateX(Math.PI/2);
-  const tri=new THREE.CylinderGeometry(.56,.56,1,3).rotateX(Math.PI/2).rotateZ(Math.PI);
-  speeds.forEach(([x,z,v],i)=>{
-    const s=road.near(x,z).s;
-    sign(i?s:s+45,`speed${v}`,.78,.78,1);
-    sign(i?s:s+45,`speed${speeds[(i+speeds.length-1)%speeds.length][2]}`,.78,.78,-1);
-  });
+  const labelled=new Set();
+  for(const [x,z,front,reverse] of signposts) {
+    const n=road.near(x,z), q=road.at(n.s), a=front.map(face), b=reverse.map(face);
+    const w=Math.max(...a.map(f=>f.w),...b.map(f=>f.w));
+    let off=Math.max(n.d,q.width/2+.65+w/2);
+    const bus=front.includes('512') || reverse.includes('512');
+    if(bus) {
+      // Plates often share coordinates with the shelter. Mount outside its opening.
+      const hut=huts.find(h=>n.side===h.side && Math.abs(h.s-n.s)<h.w/2+.4 && Math.abs(h.off-off)<h.d/2+1);
+      if(hut) off=Math.max(q.width/2+.9,hut.off-hut.d/2-.6);
+    }
+    const marker=front[0]||reverse[0];
+    post(q,off*n.side,a,b,bus?2.35:marker.startsWith('90')?1.15:2.2);
+    for(const stack of [front,reverse]) for(const key of stack) {
+      if(key.startsWith('727.1|')) labelled.add(key.slice(6));
+    }
+  }
+
+  // Only the ride's own aids can move to clear another sign or driveway.
+  function aid(s,way,label) {
+    const board=Array.isArray(label), w=board?4.05:face(label).w;
+    for(const shift of [0,-9,9,-18,18,-36,36,-54,54,-72,72,-90,90,-108,108]) {
+      const station=s+shift*way, q=road.at(station), off=q.width/2+1.6+w/2;
+      const x=q.p.x+q.r.x*way*off,z=q.p.z+q.r.z*way*off;
+      if(occupied(x,z,w/2) || blocked(x,z) || road.near(x,z).d<off-.4) continue;
+      if(board && (occupied(x-q.r.x*w/2,z-q.r.z*w/2,.5) || occupied(x+q.r.x*w/2,z+q.r.z*w/2,.5))) continue;
+      const f=face(board?distanceBoard(station,label,road.length,way):label);
+      post(q,off*way,way>0?[f]:[],way<0?[f]:[],board?2.3:2.1);
+      return;
+    }
+  }
   const hubs=['Leitet','Kvernes','Rokset','Mork','Kornstad','Tøvika','Kårvåg','Hoset','Vebenstad','Bruhagen'];
   const destinations=[];
   for(const [x,z,name] of places) {
-    const s=road.near(x,z).s; sign(s-140,name,2.2,.55,1,2.1); sign(s+140,name,2.2,.55,-1,2.1);
+    const s=road.near(x,z).s;
+    if(!labelled.has(name==='Mek'?'Meek':name)) {
+      for(const way of [1,-1]) aid(s-140*way,way,`727.1|${name}`);
+    }
     if(hubs.includes(name)) destinations.push({name,at:s});
   }
-  for(const [x,z] of stops) { const n=road.near(x,z); sign(n.s,'bus',.62,.62,n.side,2.35); }
-  // Warn of bends that turn more than 50 degrees within 80 m.
-  const turn=s=>{const a=road.at(s).t,b=road.at(s+80).t; return Math.atan2(a.x*b.z-a.z*b.x,a.x*b.x+a.z*b.z);};
-  for(let s=0,quiet=0;s<road.length;s+=10) {
-    const bend=turn(s); if(Math.abs(bend)<.87 || s<quiet) continue;
-    sign(s-110,`bend${Math.sign(bend)}`,.95,.95,1); quiet=s+420;
-  }
-  // Leaving each village, count forward around the lap, including the turn through Bruhagen.
   destinations.sort((a,b)=>a.at-b.at);
   const n=destinations.length;
   destinations.forEach(({at},i)=>{
-    sign(at+260,[destinations[(i+1)%n],destinations[(i+2)%n]],4.05,1.14,1,2.3);
+    for(const way of [1,-1]) aid(at+260*way,way,[destinations[(i+n+way)%n],destinations[(i+n+2*way)%n]]);
   });
 
   /* ---------- wrapped bales on the hayfields ---------- */
@@ -283,15 +492,6 @@ export function props(kit,land,add,occupied,materials) {
     }
   }
 
-  // The same bend warnings and distance boards for riders going the other way round. They come last,
-  // so that the bales, sheep and boats keep their places.
-  for(let s=road.length,quiet=Infinity;s>0;s-=10) {
-    const bend=-turn(s-80); if(Math.abs(bend)<.87 || s>quiet) continue;
-    sign(s+110,`bend${Math.sign(bend)}`,.95,.95,-1); quiet=s-420;
-  }
-  destinations.forEach(({at},i)=>{
-    sign(at-260,[destinations[(i+n-1)%n],destinations[(i+n-2)%n]],4.05,1.14,-1,2.3);
-  });
   const signs=new THREE.BufferGeometry();
   signs.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
   signs.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));

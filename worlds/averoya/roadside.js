@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { village } from './buildings.js';
 import { foliage } from './foliage.js';
 import { props } from './props.js';
+import { equipment } from './road-equipment.js';
+import { trailMarks } from './trails.js';
 import { autumnAir } from './autumn-air.js';
 
-export function roadside(kit, land, rand, noise) {
+export function roadside(kit, land, rand, noise, crowns) {
   const clock={value:0}; kit.onFrame((state,dt)=>{clock.value+=dt;});
   const air=autumnAir(kit,clock);
   const {scene,road}=kit, {floor,cover,nearby}=land;
@@ -30,40 +32,61 @@ export function roadside(kit, land, rand, noise) {
     transform.matrix.toArray(batch.matrices,batch.matrices.length); tint.set(color).toArray(batch.colors,batch.colors.length);
   }
   const pick=list=>list[Math.floor(rand()*list.length)];
-  const white='#fff9df', timber='#644533';
+  const timber='#644533';
   const plots=new Map(), cell=(x,z)=>Math.floor(x/32)*4096+Math.floor(z/32);
   function occupied(x,z,r) {
     const plotsHere=plots.get(cell(x,z));
     return land.onWay(x,z) || (plotsHere && plotsHere.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.r)**2));
   }
   village(scene,land,add,box,spire,pick,plots,cell,air.chimney);
-  const extras=props(kit,land,add,occupied,materials);
+  function reserve(x,z,r) {
+    const plot={x,z,r}, reach=r+3;
+    for(let i=Math.floor((x-reach)/32);i<=Math.floor((x+reach)/32);i++) {
+      for(let j=Math.floor((z-reach)/32);j<=Math.floor((z+reach)/32);j++) {
+        const key=cell(i*32,j*32);
+        if(!plots.has(key)) plots.set(key,[]);
+        plots.get(key).push(plot);
+      }
+    }
+  }
+  // Reserve paved bus bays and shelters before placing verge markers and lights.
+  const extras=props(kit,land,add,occupied,materials,reserve);
+  equipment(road,land,add,box,occupied,reserve);
   blocked=extras.blocked;
+  // Red blazes indicate marked walking routes, not surveyed sign locations.
+  for(const [x,z] of trailMarks) {
+    if(occupied(x,z,.4) || cover(x,z)>=4) continue;
+    const y=floor(x,z);
+    add(box,x,y+.54,z,.13,1.28,.13,timber,0,0,245);
+    add(box,x,y+1.21,z,.14,.19,.14,'#c53221',0,0,245);
+    reserve(x,z,.35);
+  }
 
   const pose=road.at(0);
-  function tree(x,y,z,k,close=true) {
-    // Birch favours the open edges; pine and spruce gather in their own stands.
-    const yaw=rand()*Math.PI*2, stand=noise(x/140+31,z/140)+rand()*.5-.25;
-    const kind=rand()<.4 ? 2 : stand<0 ? 0 : 1;
-    if(kind===2) {
-      const h=11*k, w=(4.6+rand()*1.8)*k, start=.2+rand()*.1;
+  // Kartverket DOM crown peaks, thinned with distance from the route. NIBIO
+  // SR16 maps dominant stands, not individual trees. Use birch for garden
+  // trees outside mapped stands as well as the broadleaf class.
+  for(let i=0;i<crowns.byteLength;i+=6) {
+    const x=crowns.getInt16(i,true)/2, z=crowns.getInt16(i+2,true)/2;
+    if(cover(x,z)>=4 || occupied(x,z,2)) continue;
+    const n=nearby(x,z);
+    if(n && n.d<10.5) continue;
+    const y=floor(x,z);
+    if(y<1) continue;
+    const h=crowns.getUint8(i+4)/5, kind=crowns.getUint8(i+5);
+    const close=n && n.d<145, yaw=rand()*Math.PI*2;
+    const tall=kind===1, deciduous=kind===3 || kind===0;
+    const k=Math.min(1.65,h/(deciduous?11:tall?14.5:14));
+    if(deciduous) {
+      const w=(4.6+rand()*1.8)*k, start=.2+rand()*.1;
       add(bark,x,y-.4,z,.36*k,h*.93,.36*k,'#ffffff',yaw);
       add(close?birchNear:birch,x,y+h*start,z,w,h*(1-start),w,pick(['#fff0a8','#ffe28c','#e9e59a','#ffcf83','#f6b56c']),yaw);
-      return;
+      continue;
     }
-    const tall=kind===1, h=(tall?14.5:14)*k, w=(tall?5.4:6.6)*k*(.82+rand()*.36), start=tall ? .05 : .36+rand()*.16;
+    const w=(tall?5.4:6.6)*k*(.82+rand()*.36), start=tall ? .05 : .36+rand()*.16;
     add(trunk,x,y-.55,z,.44*k,h*1.01,.44*k,tall?'#a69386':'#e0a583',yaw);
     add(tall?(close?spruceNear:spruce):(close?pineNear:pine),x,y+h*start,z,w,h*(1-start),w,
       pick(tall?['#c4d2b8','#b3c4ac','#d3d8bc']:['#e2e6c8','#d2dcc0','#eee5c4']),yaw);
-  }
-  for(let i=0;i<106000;i++) {
-    road.at(rand()*road.length,pose);
-    const off=(rand()<.5?-1:1)*(8+rand()**2*330), x=pose.p.x+pose.r.x*off, z=pose.p.z+pose.r.z*off;
-    const type=cover(x,z), y=floor(x,z);
-    if(type>=4 || y<1 || occupied(x,z,2)) continue;
-    if(type!==1 && (type===2 || noise(x/105,z/105)<.16 || rand()<.53)) continue;
-    const n=nearby(x,z); if(n && n.d<10.5) continue;
-    tree(x,y,z,rand()<.16 ? .22+rand()*.25 : .6+rand()*.84,n && n.d<145);
   }
   const granite=kit.random(208);
   const stoneColours=['#746f63','#827c6e','#a29a88','#655f57','#908b7b'];
@@ -72,8 +95,8 @@ export function roadside(kit, land, rand, noise) {
     for(let course=0;course<3;course++) {
       for(let i=0;i<5;i++) {
         road.at(s-2+i*.8+course*.32,q);
-        const off=side*(7.7+granite()*.12), x=q.p.x+q.r.x*off,z=q.p.z+q.r.z*off;
-        if(road.near(x,z).d<6.3 || land.onWay(x,z)) continue;
+        const edge=q.width/2, off=side*(edge+4.2+granite()*.12), x=q.p.x+q.r.x*off,z=q.p.z+q.r.z*off;
+        if(road.near(x,z).d<edge+2.8 || occupied(x,z,.5)) continue;
         add(stone,x,floor(x,z)+.12+course*.245,z,.5+granite()*.11,.17+granite()*.09,.47-course*.063,
           stoneColours[Math.floor(granite()*stoneColours.length)],Math.atan2(-q.t.z,q.t.x)+granite()*.18,granite()*.27,245);
       }
@@ -81,20 +104,14 @@ export function roadside(kit, land, rand, noise) {
   }
   for(let s=0;s<road.length;s+=4) {
     road.at(s,pose);
-    const {p,r,t}=pose,yaw=Math.atan2(-t.z,t.x);
+    const {p,r,t}=pose,edge=pose.width/2,yaw=Math.atan2(-t.z,t.x);
     for(const side of [-1,1]) {
       const at=off=>[p.x+r.x*side*off,p.z+r.z*side*off];
-      const [x,z]=at(5.4),[a,b]=at(38), [u,v]=at(9);
-      if(road.near(x,z).d<5.1 || land.onWay(x,z) || land.onWay(u,v) ||
+      const [x,z]=at(edge+1.9), [u,v]=at(edge+5.5);
+      if(road.near(x,z).d<edge+1.6 || land.onWay(x,z) || land.onWay(u,v) ||
          land.onWay(x+2*t.x,z+2*t.z) || land.onWay(x-2*t.x,z-2*t.z)) continue;
-      if(floor(a,b)<p.y-7 || cover(a,b)===4) {
-        add(box,x,p.y+.18,z,.14,1.45,.16,'#858b84',yaw,0,570);
-        add(box,x,p.y+.59,z,4.08,.29,.16,'#ccd1cc',yaw,0,570);
-      } else if(s%48===0) {
-        add(box,x,p.y+.18,z,.13,1.4,.19,white,yaw,0,460);
-        add(box,x,p.y+.64,z,.15,.23,.21,'#252c30',yaw,0,460);
-      }
-      if(cover(u,v)===2 && !occupied(u,v,1) && road.near(u,v).d>7) {
+      const clearance=road.near(u,v).d-edge;
+      if(cover(u,v)===2 && !occupied(u,v,1) && clearance>3.5) {
         if(noise(u/190,v/190)>.19) wall(s,side);
         else {
           const y=floor(u,v);
@@ -102,7 +119,7 @@ export function roadside(kit, land, rand, noise) {
           for(const h of [.43,.91]) add(box,u,y+h,v,4.12,.11,.09,'#a08964',yaw,0,450);
         }
       }
-      if(rand()<.24 && cover(u,v)!==2 && !occupied(u,v,2) && road.near(u,v).d>8) {
+      if(rand()<.24 && cover(u,v)!==2 && !occupied(u,v,2) && clearance>4.5) {
         const k=.5+rand()*1.4; add(stone,u,floor(u,v),v,k*1.25,k*.84,k,'#85877a',rand()*6,0,500);
       }
       // Boulders where the land meets the sea, wherever the shore is close enough to see.
@@ -110,33 +127,26 @@ export function roadside(kit, land, rand, noise) {
         const [wx,wz]=at(off); if(cover(wx,wz)!==4) continue;
         for(let j=0;j<2;j++) {
           const [sx,sz]=at(off-3+granite()*4.5), sy=floor(sx,sz), k=.35+granite()**2*1.2;
-          if(sy<-.7 || sy>1.6 || road.near(sx,sz).d<9 || occupied(sx,sz,1)) continue;
+          if(sy<-.7 || sy>1.6 || road.near(sx,sz).d<edge+5.5 || occupied(sx,sz,1)) continue;
           add(stone,sx,sy,sz,k*1.3,k*.75,k,stoneColours[Math.floor(granite()*stoneColours.length)],granite()*6,granite()*.4,520);
         }
         break;
       }
-      // Small copses break up the open fields without closing the fjord views.
-      const [tx,tz]=at(10.5+rand()*6);
-      if(rand()<.19+noise(tx/114,tz/114)*.25 && cover(tx,tz)<4 &&
-          !occupied(tx,tz,3) && road.near(tx,tz).d>10 && floor(tx,tz)>1) {
-        tree(tx,floor(tx,tz),tz,.65+rand()*.57);
-      }
       // Rough grass on the bank, thinning into shorter tufts across the field.
       for(let j=0;j<17;j++) {
         // Two clumps abreast in each bank row close the gaps between stations.
-        const bank=j<7, row=j>>1, reach=bank ? 4.78+row*.85+rand()*.3 : 7.6+rand()**1.5*29;
+        const bank=j<7, row=j>>1, reach=edge+(bank ? 1.28+row*.85+rand()*.3 : 4.1+rand()**1.5*29);
         const slip=bank ? (j&1)*2-1+rand()*.6-.3 : (rand()-.5)*4;
         const gx=p.x+r.x*side*reach+t.x*slip, gz=p.z+r.z*side*reach+t.z*slip, type=cover(gx,gz);
-        if(type>=4 || land.onWay(gx,gz) || road.near(gx,gz).d<4.7) continue;
+        if(type>=4 || occupied(gx,gz,-.5) || road.near(gx,gz).d<edge+1.2) continue;
         const gy=floor(gx,gz); if(gy<.6) continue;
-        if(!bank && occupied(gx,gz,-.5)) continue;
         const dry=noise(gx/23,gz/23)+rand()*.7-.35;
         const h=bank ? .42+row*.07+rand()*.24 : (type===2?.17:.27)+rand()*.2;
         const shade=dry>.12?pick(['#f3e2ac','#e8d29a']):pick(['#c3cf86','#d2d592','#b4c47c']);
         const slope=[(floor(gx+1,gz)-floor(gx-1,gz))/2,(floor(gx,gz+1)-floor(gx,gz-1))/2];
         add(grass,gx,gy-.04,gz,bank?3.4:2.7,h,bank?1.5:2.7,shade,bank?yaw+rand()*.5-.25:rand()*6.3,0,105,slope);
       }
-      if(rand()<.2 && road.near(u,v).d>7 && !occupied(u,v,1)) {
+      if(rand()<.2 && clearance>3.5 && !occupied(u,v,1)) {
         const k=.35+rand()*.7;
         add(scrub,u,floor(u,v)-.08,v,k*1.7,k,k*1.7,pick(['#d9b08a','#f0dca4','#cdd09a']),yaw,0,340);
       }

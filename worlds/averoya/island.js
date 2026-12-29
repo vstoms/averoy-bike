@@ -4,6 +4,7 @@ import {waterGLSL, waterUniforms} from './light.js';
 import {terrainCells, roadCells} from './districts.js';
 
 // Kartverket NHM DTM 1 (CC BY 4.0) + © OpenStreetMap contributors (ODbL).
+// Forest and farmland: SR16 and AR50 (NLOD 1.0). Kilde: NIBIO.
 // Only the distant horizon beyond the survey uses AWS Terrain Tiles (Mapzen)
 // and OpenFreeMap. RG = height in eighths of a metre + 64, B = land cover.
 const key = (x,z) => x*4096+z;

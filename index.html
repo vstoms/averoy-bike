@@ -914,12 +914,23 @@ const N = Math.floor(LEN / 1.5);
 const LAID = curve.getSpacedPoints(N).slice(0, N);         // the road as surveyed. The world is always built from this, so its scenery and signs stay put
 const P = REVERSE ? [LAID[0], ...LAID.slice(1).reverse()] : LAID;      // the road as ridden: the same points and the same start, either way
 const T = P.map((_, i) => new V3().subVectors(P[(i + 1) % N], P[(i - 1 + N) % N]).normalize());
+if (AVEROYA) {
+  // The Garmin clock and climb stay the same. Rotate each original tangent
+  // onto the NVDB heading without changing its vertical component.
+  await passW.align(LAID);
+  for (let i = 0; i < N; i++) {
+    const a = P[(i + N - 1) % N], b = P[(i + 1) % N], t = T[i];
+    const scale = Math.sqrt(1 - t.y * t.y) / Math.hypot(b.x - a.x, b.z - a.z);
+    t.x = (b.x - a.x) * scale; t.z = (b.z - a.z) * scale;
+  }
+}
 const R = T.map(t => new V3(-t.z, 0, t.x).normalize());
 
 function at(s, out) {
   const f = (((s % LEN) + LEN) % LEN) / LEN * N;
   const i = Math.floor(f) % N, j = (i + 1) % N, k = f - Math.floor(f);
   out.p.lerpVectors(P[i], P[j], k);
+  out.lane = AVEROYA ? THREE.MathUtils.lerp(P[i].width, P[j].width, k) / 4 : LANE;
   out.t.lerpVectors(T[i], T[j], k).normalize();
   out.r.set(-out.t.z, 0, out.t.x).normalize();
   return out;
@@ -2891,7 +2902,7 @@ if (COAST) { document.querySelectorAll('#wx button').forEach(b => b.remove()); $
 if (PORT) { document.querySelectorAll('#wx button').forEach(b => b.remove()); setWeather('port', true); scene.environment = null; sky.visible = false; dome.visible = false; sun.castShadow = false; }
 if (PASS) { document.querySelectorAll('#wx button').forEach(b => b.remove()); $('wx').hidden = true; scene.environment = null; scene.fog = null; sky.visible = false; dome.visible = false;   // its own sky, sun and haze
   sun.castShadow = false; sun.intensity = 0; hemi.intensity = 0; }
-if (AVEROYA) { worldLook(passW.look); $('credit').textContent = 'Terrain: © Kartverket. Roads, buildings and land: © OpenStreetMap contributors (ODbL). Horizon: Mapzen terrain tiles, OpenFreeMap.'; }
+if (AVEROYA) { worldLook(passW.look); $('credit').textContent = 'Roads: Statens vegvesen, NVDB (NLOD). Heights and trails: © Kartverket, DTM, DOM, N50 and Turrutebasen (CC BY 4.0). SR16, AR50. Kilde: NIBIO. Map: © OpenStreetMap contributors (ODbL). Horizon: Mapzen terrain tiles, OpenFreeMap.'; }
 let stepSeason = null;
 if (SEASON) {
   WEATHER.spring = { ...WEATHER.golden, sun: 9, sunCol: [1, 0.86, 0.68], hemi: 3.3, fog: 0.001, dome: 0.3, domeZ: grey(0.3, 0.45, 0.8), mote: 1.3, rays: 1.7, expo: 0.41 };
@@ -4919,7 +4930,7 @@ addEventListener('pointerdown', startAudio); addEventListener('keydown', startAu
 
 /* ---------- ride ---------- */
 const QS = new URLSearchParams(location.search), STILL = QS.has('still'), PH = { h: +QS.get('camh') || 1.52, look: QS.has('looky') ? +QS.get('looky') : 0.3, fov: +QS.get('fov') || 0 };      // photo mode: where the still camera stands and looks
-const MASS = 80, LANE = STILL || COAST ? 0 : AVEROYA ? 1.75 : GRAVEL ? -0.85 : -1.75, clock = new THREE.Clock();      // on the coast you have the road to yourself, so you ride the crown of it; on the gravel track you take the left-hand rut
+const MASS = 80, LANE = STILL || COAST ? 0 : GRAVEL ? -0.85 : -1.75, clock = new THREE.Clock();      // on the coast you have the road to yourself, so you ride the crown of it; on the gravel track you take the left-hand rut
 const pose = mkPose(), ahead = mkPose(), probe = mkPose(), look = new V3(), sunNdc = new V3(), fwd = new V3();
 
 /* ---------- pacer: a computer rider who holds a steady power on the same road ----------
@@ -5102,7 +5113,7 @@ function stepLocals(dt) {
     if (Math.abs(THREE.MathUtils.euclideanModulo(s - st.s + LEN / 2, LEN) - LEN / 2) > 450) continue;
     const rider = locals[i % locals.length], p = at(s, rider.pose);
     rider.rig.visible = true;
-    rider.rig.position.copy(p.p).addScaledVector(p.r, -LANE);
+    rider.rig.position.copy(p.p).addScaledVector(p.r, -p.lane);
     rider.rig.lookAt(localAim.copy(rider.rig.position).sub(p.t));
     rider.crank = st.time * Math.PI * 2 * (78 + i % 9) / 60;
     rider.pedal(); rider.roll(st.stopped ? 0 : dt, speed);
@@ -5151,7 +5162,7 @@ function stepPacer(dt) {
     pacer.crank += dt * Math.PI * 2 * 85 / 60; pacer.pedal(); pacer.roll(dt, pacer.v);
   }
   at(st.s + pacer.gap, pp);
-  pacer.rig.position.copy(pp.p).addScaledVector(pp.r, LANE + (AVEROYA ? -0.9 : GRAVEL ? 1.7 : 0.9));   // a little nearer the middle of the road than you, so you can ride past
+  pacer.rig.position.copy(pp.p).addScaledVector(pp.r, pp.lane + (AVEROYA ? -0.9 : GRAVEL ? 1.7 : 0.9));   // a little nearer the middle of the road than you, so you can ride past
   tagAt.copy(pacer.rig.position).add(pp.t); pacer.rig.lookAt(tagAt);
 }
 
@@ -5224,7 +5235,7 @@ function stepGhost(dt) {
   ghost.secs = ghost.gap > 0 ? ghost.gap / Math.max(st.v, 1.5) : ghost.gap / Math.max(gv, 1.5);
   if (!st.stopped && gv > 0.3) { ghost.crank += dt * Math.PI * 2 * 85 / 60; ghost.pedal(); ghost.roll(dt, gv); }
   const pp = at(st.s + ghost.gap, ghost.pose);
-  ghost.rig.position.copy(pp.p).addScaledVector(pp.r, LANE + (AVEROYA ? -1 : 1) * (GRAVEL ? (pacer.on ? 0.85 : 1.7) : pacer.on ? 1.6 : 0.9));   // the pacer's line, or beside it when both ride
+  ghost.rig.position.copy(pp.p).addScaledVector(pp.r, pp.lane + (AVEROYA ? -1 : 1) * (GRAVEL ? (pacer.on ? 0.85 : 1.7) : pacer.on ? 1.6 : 0.9));   // the pacer's line, or beside it when both ride
   tagAt.copy(ghost.rig.position).add(pp.t); ghost.rig.lookAt(tagAt);
 }
 /* ---------- birds: a small flock wheeling over the road ahead, now and then a skein of geese crossing the sky far off,
@@ -5805,7 +5816,7 @@ const physics = (v, climb, dt) => {
 
 /* ---------- ride together: friends on the same road, by a private link (together.js) ---------- */
 if (AVEROYA) {
-  const building = passW.build(LAID, LEN, LANE);
+  const building = passW.build(LAID, LEN);
   st.world = passW;
   // Use the terrain depth buffer so riders disappear behind bends and crests.
   for (const rider of locals) passW.kit.scene.add(rider.rig);
@@ -5896,9 +5907,9 @@ function tick() {
   const effort = Math.min(1, st.power / 300);
   phase += dt * Math.PI * 2 * (st.power > 5 ? 60 + Math.min(40, st.power / 8) : 0) / 60;
   const sway = Math.sin(phase);
-  camera.position.copy(pose.p).addScaledVector(pose.r, LANE + sway * 0.004 * effort);
+  camera.position.copy(pose.p).addScaledVector(pose.r, (STILL ? 0 : pose.lane) + sway * 0.004 * effort);
   camera.position.y += PH.h + (st.game ? st.game.alt : 0) + (GRAVEL ? (Math.sin(st.s * 5.1) * 0.5 + Math.sin(st.s * 12.7 + 1) * 0.35 + Math.sin(st.s * 2.3) * 0.6) * (EVENING ? 0.004 : 0.008) * Math.min(1, st.v / 4) : 0);      // gravel: a slight rumble
-  look.copy(ahead.p).addScaledVector(ahead.r, LANE); look.y += PH.look + (st.game ? st.game.alt - Math.min(st.game.alt * 0.2, 5) : 0);      // flying: up you go, looking a little down at the roofs
+  look.copy(ahead.p).addScaledVector(ahead.r, STILL ? 0 : ahead.lane); look.y += PH.look + (st.game ? st.game.alt - Math.min(st.game.alt * 0.2, 5) : 0);      // flying: up you go, looking a little down at the roofs
   if (st.game) st.game.fly(camera.position, look, pose, ahead, dt);                    // and, high enough, out over the mountains
   camera.lookAt(look);
   camera.rotateZ(-lean + (st.game ? st.game.roll : 0));

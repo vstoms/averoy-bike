@@ -21,7 +21,7 @@ const random = seed => {
   };
 };
 
-function makeRoad(P, length, lane) {
+function makeRoad(P, length) {
   const n = P.length, CELL = 64, wrap = i => (i % n + n) % n;
   const points = P.map(p => new THREE.Vector3(Math.fround(p.x), Math.fround(p.y), Math.fround(p.z)));
   const along = points.map((_, i) => new THREE.Vector3().subVectors(points[wrap(i + 1)], points[wrap(i - 1)]).normalize());
@@ -30,6 +30,9 @@ function makeRoad(P, length, lane) {
     out.p.lerpVectors(points[i], points[j], k);
     out.t.lerpVectors(along[i], along[j], k).normalize();
     out.r.set(-out.t.z, 0, out.t.x).normalize();
+    out.width = THREE.MathUtils.lerp(P[i].width, P[j].width, k);
+    out.surface = P[i].surface;
+    out.paint = P[i].paint;
     return out;
   };
   const cells = new Map(), key = (cx, cz) => cx * 65536 + cz;
@@ -47,7 +50,7 @@ function makeRoad(P, length, lane) {
     const p = points[bi], t = along[bi];
     return { d: Math.sqrt(best), s: bi / n * length, y: p.y, side: Math.sign((x - p.x) * -t.z + (z - p.z) * t.x) || 1 };
   };
-  return { points, length, at, near, lane, width: 7 };
+  return { points, length, at, near };
 }
 
 export async function open(folder, { scene: rideScene, camera: rideCamera, renderer: rideRenderer, onLook, onError }) {
@@ -66,7 +69,7 @@ export async function open(folder, { scene: rideScene, camera: rideCamera, rende
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(rideCamera.fov, innerWidth / innerHeight, 0.1, 20000);
   const state = { s: 0, lap: 0, speed: 0, time: 0, dt: 0, gradient: 0 }, each = [];
   let draw = null;
-  const me = { name: world.name, road: world.route || null, look: world.look || {}, busy: true, view: NaN, looked: false, kit: null };
+  const me = { name: world.name, road: world.route, align: world.align, look: world.look || {}, busy: true, view: NaN, looked: false, kit: null };
   me.bed = SOUNDS[me.look.sounds || 'birds'] ?? null;
 
   me.resize = () => {
@@ -76,10 +79,10 @@ export async function open(folder, { scene: rideScene, camera: rideCamera, rende
   };
   me.resize();
 
-  me.build = async (P, length, lane) => {
+  me.build = async (P, length) => {
     const file = name => new URL(String(name).replace(/^\.?\//, ''), base).href;
     me.kit = {
-      THREE, scene, camera, renderer, state, version: 1, road: makeRoad(P, length, lane), file, random,
+      THREE, scene, camera, renderer, state, version: 1, road: makeRoad(P, length), file, random,
       texture: (name, { srgb = true, repeat } = {}) => {
         const t = new THREE.TextureLoader().load(file(name));
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
