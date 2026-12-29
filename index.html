@@ -2902,7 +2902,7 @@ if (COAST) { document.querySelectorAll('#wx button').forEach(b => b.remove()); $
 if (PORT) { document.querySelectorAll('#wx button').forEach(b => b.remove()); setWeather('port', true); scene.environment = null; sky.visible = false; dome.visible = false; sun.castShadow = false; }
 if (PASS) { document.querySelectorAll('#wx button').forEach(b => b.remove()); $('wx').hidden = true; scene.environment = null; scene.fog = null; sky.visible = false; dome.visible = false;   // its own sky, sun and haze
   sun.castShadow = false; sun.intensity = 0; hemi.intensity = 0; }
-if (AVEROYA) { worldLook(passW.look); $('credit').textContent = 'Roads: Statens vegvesen, NVDB (NLOD). Heights and trails: © Kartverket, DTM, DOM, N50 and Turrutebasen (CC BY 4.0). SR16, AR50. Kilde: NIBIO. Map: © OpenStreetMap contributors (ODbL). Horizon: Mapzen terrain tiles, OpenFreeMap.'; }
+if (AVEROYA) { worldLook(passW.look); $('credit').textContent = 'Roads and structures: Statens vegvesen, NVDB (NLOD). Heights, trails and building types: © Kartverket, DTM, DOM, N50, Turrutebasen and Matrikkelen (CC BY 4.0). SR16, AR50. Kilde: NIBIO. Map: © OpenStreetMap contributors (ODbL). Horizon: Mapzen terrain tiles, OpenFreeMap.'; }
 let stepSeason = null;
 if (SEASON) {
   WEATHER.spring = { ...WEATHER.golden, sun: 9, sunCol: [1, 0.86, 0.68], hemi: 3.3, fog: 0.001, dome: 0.3, domeZ: grey(0.3, 0.45, 0.8), mote: 1.3, rays: 1.7, expo: 0.41 };

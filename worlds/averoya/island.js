@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import {waterGLSL, waterUniforms} from './light.js';
 import {terrainCells, roadCells} from './districts.js';
+import { roadworks } from './earthworks.js';
 
 // Kartverket NHM DTM 1 (CC BY 4.0) + © OpenStreetMap contributors (ODbL).
 // Forest and farmland: SR16 and AR50 (NLOD 1.0). Kilde: NIBIO.
@@ -113,7 +114,7 @@ export async function island(kit, noise, sun) {
     for(let i=a-1;i<=a+1;i++) for(let j=b-1;j<=b+1;j++) if(close.has(key(i,j))) return road.near(x,z);
     return null;
   }
-  const pose = road.at(0);
+  const pose = road.at(0), works=roadworks(road);
   function ground(x,z) {
     const n = nearby(x,z), y = relief(x,z);
     if (!n || n.d >= 60) return y;
@@ -121,7 +122,9 @@ export async function island(kit, noise, sun) {
     const {p,t} = pose;
     const grade = p.y + ((x-p.x)*t.x+(z-p.z)*t.z)*t.y;
     // Lakes stay level: they meet the road with a short bank instead of a long ramp.
-    return lerp(grade-.42, y, cover(x,z)===5 ? smoothstep(n.d,8,17) : smoothstep(n.d,10,40));
+    const depth=works.drop(n);
+    const bank=depth && !ways.onWay(x,z) ? depth*smoothstep(n.d,pose.width/2+.8,pose.width/2+5) : 0;
+    return lerp(grade-.42-bank, y, cover(x,z)===5 ? smoothstep(n.d,8,17) : smoothstep(n.d,10,40));
   }
   const turf=document.createElement('canvas'); turf.width=turf.height=512;
   const brush=turf.getContext('2d'), rand=kit.random(130), pixels=brush.createImageData(512,512);
@@ -229,7 +232,7 @@ export async function island(kit, noise, sun) {
     const f=u%1,g=v%1;
     return f+g<1 ? pos.getY(i)*(1-f-g)+pos.getY(i+1)*f+pos.getY(j)*g : pos.getY(j+1)*(f+g-1)+pos.getY(i+1)*(1-g)+pos.getY(j)*(1-f);
   }
-  return {cover, floor, nearby, ridge, coast, onWay:ways.onWay};
+  return {cover, floor, nearby, ridge, coast, works, turf:map, onWay:ways.onWay};
 }
 
 export function fjord(scene,coast) {

@@ -3,6 +3,8 @@ import { village } from './buildings.js';
 import { foliage } from './foliage.js';
 import { props } from './props.js';
 import { equipment } from './road-equipment.js';
+import { structures } from './earthworks.js';
+import { drainage } from './drainage.js';
 import { trailMarks } from './trails.js';
 import { autumnAir } from './autumn-air.js';
 
@@ -52,6 +54,8 @@ export function roadside(kit, land, rand, noise, crowns) {
   // Reserve paved bus bays and shelters before placing verge markers and lights.
   const extras=props(kit,land,add,occupied,materials,reserve);
   equipment(road,land,add,box,occupied,reserve);
+  structures(kit,land,add,box,reserve,extras.layers,noise);
+  drainage(road,land,add,box,occupied,reserve,materials);
   blocked=extras.blocked;
   // Red blazes indicate marked walking routes, not surveyed sign locations.
   for(const [x,z] of trailMarks) {

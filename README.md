@@ -13,8 +13,10 @@ It is built on [Golden Hour Ride](https://github.com/jamiemarsland/golden-hour-r
 - To skip the question, add `?dir=kvernes` or `?dir=karvag` to the address.
 - The road follows the NVDB centre lines of Fv6072 and Fv64, smoothed through junctions. The original Garmin recording still sets the lap distance, elevation profile and trainer gradients.
 - Pavement width, asphalt mix and road markings follow NVDB records where available. Across gaps, the road uses interpolated widths and plain asphalt. Roadside signs, bus stops, guardrails and streetlights are based on mapped locations, adjusted for clearance. The scenery is stylised, not a navigation aid.
+- Bridge decks, retaining walls, rock and earth cuttings, open ditches and culverts follow NVDB records. Where only a road reference is available, the ride estimates the position beside the road, using terrain heights to locate uphill slopes.
 - Kartverket's footpaths, tractor tracks and marked walking routes appear beside the road. Red-topped posts illustrate marked trails; their positions and the path widths are estimates. The ride stays on the road.
 - Tree positions and heights are estimated from the difference between Kartverket's surface and terrain models. NIBIO maps show forest stands and farmland. The ride uses the dominant tree type in each mapped stand, with birch representing broadleaf trees and trees outside mapped stands. Roof heights are estimated within mapped building footprints where the survey gives a usable reading.
+- Building types come from Kartverket’s Matrikkelen where a register point can be matched to an OpenStreetMap footprint. The ride keeps the original classification elsewhere. Colours and architectural details are illustrative.
 - Yellow signs show the distance in kilometres to two villages ahead along the loop, whichever way you ride. Look for grazing sheep in the fields and cloud shadows passing over the hills.
 
 ## Ride it on your computer
@@ -104,7 +106,8 @@ The original site's phone gear shifter, Ride together and one-press Send to Stra
 | `worlds/averoya/` | The world. A copy: it is edited in a separate project and refreshed by the build |
 | `workouts.js` | Built-in workouts and workout file reading |
 | `tools/scenery.py` | Adds the surface survey, trees and land cover to the GIS export |
-| `tools/roads.py` | Builds the road surface, junctions, signs and equipment from NVDB |
+| `tools/matrikkelen.py` | Matches registered building types to the mapped footprints |
+| `tools/roads.py` | Builds the road surface, junctions, signs, structures and drainage from NVDB |
 | `tools/trails.py` | Merges Kartverket footpaths, tracks and walking routes into the road map |
 | `tools/build-site.mjs` | Makes `site/`, ready to copy to a server |
 | `tools/offline-worker.js` | Keeps the built site on the rider's computer, for riding without internet |
@@ -124,7 +127,7 @@ The checked-in world is ready to ride. After regenerating the base GIS export wi
 npm run build
 ```
 
-For roads and trails alone, run the last two commands. The tools use the original `terrain.tif` and cache the source maps in `~/.cache/averoy-gis/averoy_world/`. To fetch fresh data, move the `nvdb` subfolder (roads) or the `*_1554_Averoy_25832_*_FGDB.zip` archives (trails) aside before rebuilding. Neither the GIS environment nor the raw data is needed to serve the ride.
+For roads and trails alone, run the last two commands. The tools use the original `terrain.tif` and cache the source maps in `~/.cache/averoy-gis/averoy_world/`. To fetch fresh data, move the `nvdb` subfolder (roads) or the relevant `*_1554_Averoy_25832_*_FGDB.zip` archive (buildings or trails) aside before rebuilding. Neither the GIS environment nor the raw data is needed to serve the ride.
 
 ## Credits and licence
 
@@ -132,7 +135,8 @@ For roads and trails alone, run the last two commands. The tools use the origina
 - Terrain and surface heights: © Kartverket, [DTM 1](https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer) and [DOM 1](https://hoydedata.no/arcgis/rest/services/NHM_DOM_25832/ImageServer), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled for the ride and used to estimate tree and roof heights.
 - Footpaths, tracks and walking routes: © Kartverket, [N50 Kartdata](https://kartkatalog.geonorge.no/metadata/ea192681-d039-42ec-b1bc-f3ce04c189ac) and [Turrutebasen](https://kartkatalog.geonorge.no/metadata/d1422d17-6d95-4ef1-96ab-8af31744dd63), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Merged with the road network and adapted for the ride.
 - Forest stands and land cover: [SR16R](https://kartkatalog.geonorge.no/no/metadata/5de45872-f534-4e97-840e-3cfd8db04398) and [AR50](https://kartkatalog.geonorge.no/no/metadata/4bc2d1e0-f693-4bf2-820d-c11830d849a3), [NLOD 1.0](https://data.norge.no/nlod/no/1.0). Kilde: NIBIO.
-- Road network, pavement, markings and roadside equipment: Statens vegvesen, [Nasjonal vegdatabank (NVDB)](https://dataut.vegvesen.no/dataset/nasjonal-vegdatabank), [NLOD](https://data.norge.no/nlod/no). Adapted for the ride.
+- Building classifications: © Kartverket, [Matrikkelen – Bygningspunkt](https://kartkatalog.geonorge.no/metadata/matrikkelen-bygningspunkt/24d7e9d1-87f6-45a0-b38e-3447f8d7f9a1), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Matched to footprints and grouped into building styles.
+- Road network, pavement, markings, roadside equipment, structures and drainage: Statens vegvesen, [Nasjonal vegdatabank (NVDB)](https://dataut.vegvesen.no/dataset/nasjonal-vegdatabank), [NLOD](https://data.norge.no/nlod/no). Adapted for the ride.
 - Additional roads and paths, building footprints, water, land and place names: © OpenStreetMap contributors (ODbL).
 - Horizon: Mapzen terrain tiles and OpenFreeMap.
 - Textures: Poly Haven (CC0).

@@ -21,12 +21,14 @@ export function equipment(road,land,add,box,occupied,reserve) {
   // Keep the surveyed plan position unless it would intrude on the paved
   // ribbon or the world kit's rider clearance. Shift only across the road:
   // snapping along it to the nearest 1.5 m sample would kink the beams.
-  function locate(out,x,z,side,gap,minimum) {
+  function locate(out,x,z,side,gap,minimum,rail=false) {
     const n=road.near(x,z);
     const {p,r,t,width}=road.at(n.s,pose);
     side=side || n.side;
     const nx=r.x*side, nz=r.z*side;
-    const move=Math.max(0,Math.max(minimum,width/2+gap)-(x-p.x)*nx-(z-p.z)*nz);
+    const kerb=rail ? land.works.kerb(n.s) : undefined;
+    const offset=kerb===undefined ? Math.max(minimum,width/2+gap) : Math.max(kerb,width/2+.27);
+    const move=Math.max(0,offset-(x-p.x)*nx-(z-p.z)*nz);
     out.x=x+nx*move; out.z=z+nz*move;
     out.y=p.y+((x-p.x)*t.x+(z-p.z)*t.z)*t.y;
     out.nx=nx; out.nz=nz; out.s=n.s; out.side=side;
@@ -36,7 +38,7 @@ export function equipment(road,land,add,box,occupied,reserve) {
   for(const [profile,side,points] of rails) {
     const concrete=profile==='concrete', bridge=profile==='bridge', timber=profile==='wood';
     for(let i=0;i<points.length;i+=2) {
-      locate(b,points[i],points[i+1],side,1,4.9);
+      locate(b,points[i],points[i+1],side,1,4.9,true);
       const {x,y,z,nx,nz,s}=b;
       b.entry=land.onWay(x,z);
       mark(s,side);

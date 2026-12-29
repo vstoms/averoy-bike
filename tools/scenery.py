@@ -1,4 +1,4 @@
-"""Apply Kartverket DOM and NIBIO to the Averøya world after pipeline/game.py.
+"""Apply Kartverket DOM, Matrikkelen and NIBIO to the Averøya world after pipeline/game.py.
 
 Run with the GIS project's Python environment. Only the compact world assets belong
 on the web server; the native survey and downloaded maps stay in the GIS cache.
@@ -17,6 +17,7 @@ from scipy.ndimage import maximum_filter, uniform_filter
 from scipy.spatial import cKDTree
 
 from dom import surface_model
+from matrikkelen import classify
 from nibio import land_maps
 
 # Same local frame as the Garmin recording in pipeline/game.py. Positive z is south.
@@ -159,6 +160,7 @@ def main():
     track = np.asarray(read_array(world / 'track.js', 'track'))
     xy = np.column_stack(utm(track[:, 0], track[:, 2]))
     houses = read_array(world / 'houses.js', 'houses')
+    classify(houses, args.cache)
     species, land = map(Classes, land_maps(args.cache))
     with rasterio.open(surface_model(args.cache, xy)) as dom, rasterio.open(args.cache/'terrain.tif') as dtm:
         roofs(houses, dom)
@@ -167,7 +169,8 @@ def main():
     Image.fromarray(relief).save(world/'relief.png')
     Image.fromarray(detail).save(world/'detail.png')
     trees.tofile(world/'trees.bin')
-    (world/'houses.js').write_text('// Kartverket NHM DTM 1 + DOM 1 (CC BY 4.0), © OpenStreetMap contributors (ODbL 1.0).\n'
+    (world/'houses.js').write_text('// © Kartverket NHM DTM 1 + DOM 1 and Matrikkelen – Bygningspunkt (CC BY 4.0).\n'
+                                   '// © OpenStreetMap contributors (ODbL 1.0). Optional final field: grouped building use.\n'
                                    'export const houses = ' + json.dumps(houses, separators=(',', ':'), allow_nan=False) + ';\n')
 
 

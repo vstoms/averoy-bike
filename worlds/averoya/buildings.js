@@ -74,9 +74,25 @@ export function village(scene, land, add, box, spire, pick, plots, cell, chimney
   const paint=['#a43929','#b34330','#f6f2e4','#f1eee1','#d79b44','#d2d8cb','#647888'];
   const lamp=new THREE.Color(3.4,1.75,.62);   // brighter than white: a lit room at dusk
   const slate='#39434a', white='#fff9df', timber='#644533';
-  for(const [x,z,w,d,yaw,kind,height,ground,outline] of houses) {
+  const red=['#a03925','#963024','#b44734'], metal=[slate,'#485054','#697476'];
+  const roofs=[slate,slate,'#843c2d','#52575c'];
+  const palette={
+    barn:red, farm_auxiliary:red, boathouse:red, farm:[white,'#f2e6ca','#e6bc73'],
+    cabin:['#503933','#714836','#68342c','#4b5142'], hut:[timber],
+    industrial:['#809095','#a6ada8','#546e7b'], commercial:['#deddd3','#bcc9c9','#697c84'],
+    civic:['#d19652','#dfd9c0','#a34b34'], greenhouse:['#a2c3c2']
+  };
+  // A unique Matrikkelen match supplies the use; keep finer OSM hints
+  // where the register groups several things together (e.g. shed or garage).
+  for(const [x,z,w,d,yaw,osm,height,ground,outline,kind=osm] of houses) {
     const radius=Math.hypot(w,d)*.5, stave=kind==='stave', church=stave || kind==='church';
-    const barn=kind==='barn' || kind==='farm_auxiliary', shed=['boathouse','shed','garage'].includes(kind);
+    const barn=kind==='barn' || kind==='farm_auxiliary', boat=kind==='boathouse';
+    const shed=boat || ['outbuilding','shed','garage','garages'].includes(kind);
+    const garage=shed && (osm==='garage' || osm==='garages');
+    const home=['house','farm','cabin','semidetached_house','terrace','detached','hut'].includes(kind);
+    const works=kind==='industrial' || kind==='warehouse', shop=['commercial','retail','office'].includes(kind);
+    const civic=['civic','school','kindergarten','sports_centre','religious'].includes(kind);
+    const block=kind==='apartments', glass=kind==='greenhouse';
     const n=land.nearby(x,z), close=n && n.d<110;
     const cos=Math.cos(yaw),sin=Math.sin(yaw);
     const points=outline.map(([u,v])=>({x:u,z:v,side:(u-x)*sin+(v-z)*cos}));
@@ -96,16 +112,19 @@ export function village(scene, land, add, box, spire, pick, plots, cell, chimney
     // Seat the surveyed foundation on that mesh, extending it down the slope.
     const floor=Math.max(.1,THREE.MathUtils.clamp(ground,Math.min(...levels),Math.max(...levels)));
     const base=Math.min(floor,...levels)-.6;
-    const peak=floor+(church?12.5:height), rise=Math.min(church?5.5:height*.37,d*.36), eave=peak-rise;
+    // Change pitch, never the surveyed ridge height. Leave headroom for doors.
+    const low=works || shop || block, peak=floor+(church?12.5:height);
+    const rise=Math.min(church?5.5:height*(low?.12:civic?.23:.37),d*.36,Math.max(.3,peak-floor-2.3));
+    const eave=peak-rise, wallHeight=eave-floor;
     const cap=p=>peak-rise*Math.min(1,Math.abs(p.side)*2/d);
-    const siding=stave?'#784833':church?white:barn || kind==='boathouse'?pick(['#a03925','#963024','#b44734']):pick(paint);
-    const tiles=church?slate:pick([slate,slate,'#843c2d','#52575c']);
+    const siding=stave?'#784833':church?white:pick(palette[kind] || paint);
+    const sheet=low || civic || shed || barn || kind==='cabin';
+    const tiles=church?slate:pick(glass?palette.greenhouse:sheet?metal:roofs);
     // Repeatable per-house variety that leaves the shared paint sequence alone.
     const quirk=k=>{const v=Math.sin(x*12.9898+z*78.233+k*37.719)*43758.5453; return v-Math.floor(v);};
-    const home=['house','farm','cabin','semidetached_house','terrace','detached','hut'].includes(kind);
-    const works=['industrial','warehouse','commercial','retail','sports_centre','office'].includes(kind);
-    const wall=works?SHEET:barn || shed || stave || quirk(1)<.35?UPRIGHT:LAPPED, cover=works?SHEET:TILES;
-    const trim=stave?'#4d3022':works?'#c9ccc8':white;
+    const wall=glass?PLAIN:works || shop?SHEET:barn || shed || stave || civic || quirk(1)<.35?UPRIGHT:LAPPED;
+    const cover=glass?PLAIN:sheet?SHEET:TILES, trim=stave?'#4d3022':low || civic?slate:white;
+    const storeys=block || home || civic || shop?THREE.MathUtils.clamp(Math.round(wallHeight/3),1,5):1;
     // u runs along the ridge on roofs and along the wall elsewhere; v is slope distance or height.
     const pitch=Math.hypot(1,rise*2/d);
     const onRoof=(p)=>[(p.x-x)*cos-(p.z-z)*sin,Math.abs(p.side)*pitch];
@@ -160,28 +179,50 @@ export function village(scene, land, add, box, spire, pick, plots, cell, chimney
         panel(a,mid);panel(mid,b);
       } else panel(a,b);
       if(!close) continue;
-      const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),angle=-Math.atan2(dz,dx);
+      const dx=b.x-a.x,dz=b.z-a.z,len=size,angle=-Math.atan2(dz,dx);
       // Corner boards, on real corners only.
       const back=points[(i+points.length-1)%points.length], bx=a.x-back.x,bz=a.z-back.z;
       if(!works && Math.abs(bx*dz-bz*dx)>.35*len*Math.hypot(bx,bz)) {
         const top=cap(a)-.04, foot=floor+.2;
         if(top-foot>1) add(box,a.x,(top+foot)/2,a.z,.2,top-foot,.2,barn || home || shed || church?trim:siding,angle);
       }
-      if(len<2.7) continue;
-      const count=Math.floor(len/(barn?5:3)) || 1;
+      if(len<2.7 || glass) continue;
+      const nx=orientation*uz, nz=-orientation*ux, gable=Math.abs(a.side-b.side)>d*.65;
+      // Wide framed gable doors on naust and barns, pale sectional garage doors.
+      if(gable && (shed || barn || works)) {
+        const u=a.x+dx*.5,v=a.z+dz*.5;
+        const width=Math.min(len-.6,boat?4.2:barn || works?4.5:garage?2.8:1.3);
+        const h=Math.min(wallHeight-.18,barn || works?4:boat?3.5:2.3);
+        add(box,u+nx*.04,floor+(h+.14)/2,v+nz*.04,width+.28,h+.14,.12,trim,angle);
+        add(box,u+nx*.11,floor+h/2,v+nz*.11,width,h,.08,garage?'#d3d1c6':timber,angle);
+        if(garage) {
+          for(let k=1;k<4;k++) add(box,u+nx*.15,floor+h*k/4,v+nz*.15,width,.045,.025,'#817e74',angle);
+        } else if(width>2) add(box,u+nx*.15,floor+h/2,v+nz*.15,.09,h,.06,trim,angle);
+        continue;
+      }
+      if(shed && (boat || len<5)) continue;
+      const high=shed || barn || works, wide=civic || shop;
+      const count=shed?1:Math.max(1,Math.floor(len/(high?5:wide?3.8:3)));
+      const level=wallHeight/storeys;
       for(let j=0;j<count;j++) {
         const t=(j+.5)/count, u=a.x+dx*t,v=a.z+dz*t;
-        const nx=orientation*dz/len, nz=-orientation*dx/len;
-        if(shed || (j===0 && len>5 && Math.abs(a.side-b.side)>d*.65)) {
-          const doorH=Math.min(2.4,eave-floor-.1);
-          add(box,u+nx*.05,floor+doorH/2,v+nz*.05,shed?2.4:1.4,doorH,.13,timber,angle);
-          if(shed) break;
-        } else {
-          const mid=floor+(eave-floor)*.56,h=church?3:Math.min(1.45,(eave-floor)*.48);
-          add(box,u+nx*.05,mid,v+nz*.05,1.4,h,.11,white,angle);
-          add(box,u+nx*.12,mid,v+nz*.12,1.16,h*.82,.06,home && quirk(i*17+j+9)<.2?lamp:'#2e4452',angle);
-          add(box,u+nx*.13,mid-h/2-.03,v+nz*.13,1.56,.07,.2,trim,angle);
-          add(box,u+nx*.16,mid,v+nz*.16,.075,h*.82,.04,white,angle);
+        const entry=j===0 && len>5 && gable;
+        if(entry) {
+          const h=Math.min(2.4,level-.1);
+          add(box,u+nx*.05,floor+h/2,v+nz*.05,wide?2:1.4,h,.13,wide?'#28414d':timber,angle);
+          if(wide) add(box,u+nx*.58,floor+h+.08,v+nz*.58,2.8,.16,1.3,shop?'#ae402b':slate,angle);
+        }
+        const width=high?1.1:wide?2.5:1.4;
+        const h=church?3:Math.min(high?.78:shop?2.2:1.45,level*(shop?.7:.48));
+        for(let k=entry?1:0;k<storeys;k++) {
+          const mid=floor+level*(k+(high?.68:.56));
+          const lit=(home || block) && quirk(i*17+j+9+k*53)<.2;
+          add(box,u+nx*.05,mid,v+nz*.05,width,h,.11,wide?slate:white,angle);
+          add(box,u+nx*.12,mid,v+nz*.12,width-.2,h*.82,.06,lit?lamp:'#2e4452',angle);
+          if(high) continue;
+          if(!wide) add(box,u+nx*.13,mid-h/2-.03,v+nz*.13,width+.16,.07,.2,trim,angle);
+          add(box,u+nx*.16,mid,v+nz*.16,.075,h*.82,.04,wide?slate:white,angle);
+          if(kind==='farm') add(box,u+nx*.16,mid+h*.14,v+nz*.16,width-.2,.07,.04,white,angle);
         }
       }
     }

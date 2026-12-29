@@ -206,10 +206,14 @@ def _atlas(line, shapes, colours):
 
 
 if __name__ == '__main__':
+    import nvdb_drainage
     import nvdb_roadside
     import nvdb_signs
+    import nvdb_structures
     loop = centreline()
     profile(loop)
     junctions(loop)
     nvdb_signs.build()
     nvdb_roadside.build()
+    nvdb_structures.build(loop)
+    nvdb_drainage.build()
